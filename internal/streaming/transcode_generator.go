@@ -7,7 +7,13 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 )
+
+// transcodeTimeout 是單段轉碼的逾時上限。1080p 一段實測約 1s(冷讀 4s),
+// 但段長隨來源 GOP 變長、CPU 也可能被其他工作佔用,預算比 remux 寬鬆;
+// 逾時代表輸入檔或磁碟異常。
+const transcodeTimeout = 3 * time.Minute
 
 // FFmpegTranscodeGenerator 以 libx264 + aac 即時轉碼實作 SegmentGenerator,
 // 給瀏覽器解不了的編碼(mpeg4 / wmv / vc1 / hevc…)用。
@@ -48,6 +54,8 @@ func buildTranscodeArgs(inputPath, outPath string, start, duration float64) []st
 // Generate 執行 ffmpeg 把 [start, start+duration) 轉碼成單一 mpegts 分段寫入 outPath。
 // 錯誤訊息附 stderr 尾段以利除錯。
 func (g *FFmpegTranscodeGenerator) Generate(ctx context.Context, inputPath, outPath string, start, duration float64) error {
+	ctx, cancel := context.WithTimeout(ctx, transcodeTimeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffmpeg", buildTranscodeArgs(inputPath, outPath, start, duration)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("ffmpeg transcode segment failed (start=%s): %w: %s",

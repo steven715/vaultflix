@@ -160,7 +160,7 @@ _Avoid_: 裸用 classification, 相容性分類
 _Avoid_: player source, 串流來源（指後端時用 HLS／Stream 端點）
 
 **Transcode Play Mode**:
-Play Mode = transcode，需即時轉碼才能播放；尚未實作。
+Play Mode = transcode，需即時轉碼才能播放：與 remux 同一條 HLS 管線，HLS Segment 逐段以 libx264 + aac 轉碼。後端已實作，前端播放路徑見 #90。
 _Avoid_: 影片相容性 Phase 2
 
 **HLS Segment**:

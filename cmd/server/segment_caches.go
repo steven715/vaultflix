@@ -37,3 +37,12 @@ func clearDir(dir string) error {
 	}
 	return nil
 }
+
+// halfCacheBudget splits TRANSCODE_CACHE_MAX_BYTES between the two HLS Segment
+// caches. A positive budget never rounds down to 0, which would disable the cap.
+func halfCacheBudget(maxBytes int64) int64 {
+	if maxBytes <= 0 {
+		return maxBytes
+	}
+	return max(1, maxBytes/2)
+}

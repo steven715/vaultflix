@@ -8,9 +8,9 @@ import (
 // LimitedGenerator 限制內層 SegmentGenerator 同時執行的數量。轉碼一段會吃滿多個
 // CPU 核心,不限制時多條串流同時要段就會把整台機器拖慢,連帶每一條都卡。
 //
-// 名額滿時排隊等待,不回錯誤:場景前提是同時串流個位數(ADR-0009),
-// 超過上限只該讓產生變慢,不該讓播放失敗。等待受 ctx 約束(SegmentCache 的單段逾時、
-// 或播放器放棄請求)。
+// 名額滿時等待名額,不回錯誤:場景前提是同時串流個位數(ADR-0009),
+// 超過上限只該讓產生變慢,不該讓播放失敗。等待只受請求的 ctx 約束(播放器放棄請求);
+// 產生本身的逾時由內層 generator 從 ffmpeg 開跑時起算,等待不會吃掉它的預算。
 type LimitedGenerator struct {
 	gen   SegmentGenerator
 	slots chan struct{}

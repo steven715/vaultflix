@@ -168,7 +168,7 @@ func main() {
 	// Inject user-interaction services into video service for enriching detail responses
 	videoService.SetUserServices(favoriteService, historyService)
 
-	// Each HLS Play Mode has its own Segment cache under the cache dir. Clear the
+	// Each HLS Play Mode has its own HLS Segment cache under the cache dir. Clear the
 	// whole dir first: a cache only clears its own subdir, so anything else left
 	// there (such as the per-video dirs of the old single-cache layout) would
 	// never be cleaned up.
@@ -176,10 +176,10 @@ func main() {
 		slog.Error("failed to clear segment cache dir", "dir", cfg.TranscodeCacheDir, "error", err)
 		os.Exit(1)
 	}
-	remuxCache := newSegmentCache(streaming.NewFFmpegSegmentGenerator(), filepath.Join(cfg.TranscodeCacheDir, "remux"), cfg.TranscodeCacheMaxBytes/2)
+	remuxCache := newSegmentCache(streaming.NewFFmpegSegmentGenerator(), filepath.Join(cfg.TranscodeCacheDir, "remux"), halfCacheBudget(cfg.TranscodeCacheMaxBytes))
 	remuxCache.StartSweeper(ctx)
 	transcodeGen := streaming.NewLimitedGenerator(streaming.NewFFmpegTranscodeGenerator(), cfg.TranscodeMaxConcurrent)
-	transcodeCache := newSegmentCache(transcodeGen, filepath.Join(cfg.TranscodeCacheDir, "transcode"), cfg.TranscodeCacheMaxBytes/2)
+	transcodeCache := newSegmentCache(transcodeGen, filepath.Join(cfg.TranscodeCacheDir, "transcode"), halfCacheBudget(cfg.TranscodeCacheMaxBytes))
 	transcodeCache.StartSweeper(ctx)
 
 	keyframeIndexRepo := repository.NewKeyframeIndexRepository(pool)

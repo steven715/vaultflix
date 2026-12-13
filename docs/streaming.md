@@ -33,9 +33,9 @@ HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/s
 並回 `ErrStreamPreparing`）→ 檔名文法（`streaming.SegmentName` / `ParseSegmentName` 成對）與範圍檢查 →
 該 Play Mode 自己的 `SegmentCache.EnsureSegment`。HLS handler 只做 token 改寫與 error → HTTP 對映。
 
-**每個 HLS Play Mode 各有一個 `SegmentCache`**（`HLSSegmentStores`，快取目錄下的 `remux/`、`transcode/`，`TRANSCODE_CACHE_MAX_BYTES` 兩者平分）。分開是為了讓重新分類 Play Mode 的 Video（例如 Codec Backfill 之後）不會吃到另一種方式切的舊段；新增 Play Mode 時比照加一個 store，不要讓兩種產物共用快取。
+**每個 HLS Play Mode 各有一個 HLS Segment 快取（`SegmentCache`）**（`HLSSegmentStores`，快取目錄下的 `remux/`、`transcode/`，`TRANSCODE_CACHE_MAX_BYTES` 兩者平分）。分開是為了讓重新分類 Play Mode 的 Video（例如 Codec Backfill 之後）不會吃到另一種方式切的舊 HLS Segment；新增 Play Mode 時比照加一個 store，不要讓兩種產物共用快取。
 
-**同時轉碼數有上限**（`streaming.LimitedGenerator`，`TRANSCODE_MAX_CONCURRENT`，預設 2）。名額滿時排隊等待、不回錯誤：規模前提是個位數串流，超限只該變慢。不要改成回 503（播放器會當「準備中」輪詢），真要拒絕得另選狀態碼。
+**同時轉碼數有上限**（`streaming.LimitedGenerator`，`TRANSCODE_MAX_CONCURRENT`，預設 2）。名額滿時等待名額、不回錯誤：規模前提是個位數串流，超限只該變慢。不要改成回 503（播放器會當「準備中」輪詢），真要拒絕得另選狀態碼。
 
 **HLS 的 503 只代表「準備中」。** hls.js 的錯誤只帶狀態碼、拿不到 body，播放器（`web/src/lib/hlsError.ts`）
 因此把任何 503 都當「Keyframe Index 探測中」輪詢重試（上限 20 次 ≈ 80s）。其他無法播放的狀態必須用別的狀態碼

@@ -34,7 +34,7 @@ type segmentStore interface {
 
 // HLSSegmentStores holds one HLS Segment store per HLS Play Mode. Each store
 // caches only its own Play Mode's output, so a Video reclassified between
-// remux and transcode is never served Segments cut the other way.
+// remux and transcode is never served HLS Segments cut the other way.
 type HLSSegmentStores struct {
 	Remux     segmentStore // copies the streams (ffmpeg -c copy)
 	Transcode segmentStore // re-encodes to h264 + aac
@@ -104,9 +104,13 @@ func (s *HLSService) boundaries(ctx context.Context, videoID string) (segmentSto
 		// A legacy MinIO-stored Video has no file on disk to cut Segments from.
 		return nil, "", nil, fmt.Errorf("video %s has no file on a media source: %w", videoID, model.ErrNotFound)
 	}
+	if src.PlayMode != model.PlayModeRemux && src.PlayMode != model.PlayModeTranscode {
+		return nil, "", nil, fmt.Errorf("video %s is %s: %w", videoID, src.PlayMode, model.ErrNotHLS)
+	}
 	store := s.storeFor(src.PlayMode)
 	if store == nil {
-		return nil, "", nil, fmt.Errorf("video %s is %s: %w", videoID, src.PlayMode, model.ErrNotHLS)
+		// A wiring bug, not a client error: surface it as a 500, not a 404.
+		return nil, "", nil, fmt.Errorf("no hls segment store wired for %s", src.PlayMode)
 	}
 	segs, err := s.index.LookupOrProbe(ctx, videoID, src.Path)
 	if err != nil {
@@ -115,7 +119,7 @@ func (s *HLSService) boundaries(ctx context.Context, videoID string) (segmentSto
 	return store, src.Path, segs, nil
 }
 
-// storeFor returns the HLS Segment store of an HLS Play Mode, or nil for direct.
+// storeFor returns the HLS Segment store of an HLS Play Mode (nil if unwired).
 func (s *HLSService) storeFor(mode model.PlayMode) segmentStore {
 	switch mode {
 	case model.PlayModeRemux:
