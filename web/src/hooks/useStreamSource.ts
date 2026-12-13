@@ -16,7 +16,7 @@ const LOADING: StreamState = { status: 'loading' }
 
 // useStreamSource runs a Stream Source for the current Video and mirrors its
 // state into React. A new Video (id / Play Mode) disposes the old source and
-// starts a fresh one; transcode Videos never start one.
+// starts a fresh one.
 //
 // The state is keyed by the Video it belongs to, so switching Videos always
 // starts from "loading" — even when the previous Video failed and its error
@@ -39,7 +39,7 @@ export function useStreamSource({ mediaRef, video, ready, onPositionSet }: UseSt
 
   useEffect(() => {
     const media = mediaRef.current
-    if (!ready || !id || !media || (playMode !== 'direct' && playMode !== 'remux')) return
+    if (!ready || !id || !media || !playMode) return
     const source = startStreamSource({
       media,
       video: { id, playMode, streamUrl },

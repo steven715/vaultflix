@@ -25,7 +25,7 @@
 |---|---|---|---|
 | **direct** | MP4/MOV 容器 + h264 + aac/mp3 | 原生 `<video src>` + HTTP Range（`http.ServeFile`，可 X-Accel 卸載給 nginx，見 ADR-0008） | 瀏覽器（不可控） |
 | **remux** | 編碼相容、容器不相容（MKV/AVI） | keyframe 索引 → VOD manifest → 逐段 on-demand `ffmpeg -c copy` 切 mpegts（`internal/streaming/`）→ hls.js (MSE) 播放 | hls.js config（可控） |
-| **transcode** | 編碼不相容（mpeg4/wmv/hevc…） | 與 remux 同一條 HLS 管線，只換 Segment 的產生方式：逐段 on-demand 以 libx264 + aac 轉碼（`FFmpegTranscodeGenerator`）。後端已就緒，前端接上前仍顯示占位訊息（#90） | hls.js config（可控） |
+| **transcode** | 編碼不相容（mpeg4/wmv/hevc…） | 與 remux 同一條 HLS 管線，只換 Segment 的產生方式：逐段 on-demand 以 libx264 + aac 轉碼（`FFmpegTranscodeGenerator`）→ 與 remux 共用 Stream Source 的 hls.js 路徑播放。Segment 產完才回第一個 byte，hls.js 的 `fragLoadPolicy` 首 byte 逾時因此放寬到涵蓋轉碼逾時（`web/src/lib/hlsPort.ts`） | hls.js config（可控） |
 
 HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/service/hls_service.go`），只開兩個呼叫：
 `Manifest(videoID)` 與 `Segment(videoID, name)`。它在 seam 後面依序做：`VideoService.ResolvePlayback`

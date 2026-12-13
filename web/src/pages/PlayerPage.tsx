@@ -44,14 +44,16 @@ export default function PlayerPage() {
   // Playback telemetry: stream inputs feed usePlaybackStats (bitrate-based
   // throughput estimate + TTFB matching), which must be mounted unconditionally
   // at the top level regardless of the loading/error early returns below.
+  // The source file's bitrate says nothing about a transcoded stream (x264 picks
+  // its own), so transcode reports no downlink estimate rather than a wrong one.
   const avgBitrateBps =
-    video && video.duration_seconds > 0
+    video && video.play_mode !== 'transcode' && video.duration_seconds > 0
       ? (video.file_size_bytes * 8) / video.duration_seconds
       : null
   const streamPath = video
-    ? video.play_mode === 'remux'
-      ? `/api/videos/${video.id}/hls`
-      : video.stream_url
+    ? video.play_mode === 'direct'
+      ? video.stream_url
+      : `/api/videos/${video.id}/hls`
     : null
   const { stats, getSessionSummary } = usePlaybackStats(videoRef, streamPath, avgBitrateBps)
 
@@ -240,31 +242,22 @@ export default function PlayerPage() {
         <div className="flex flex-col gap-8 lg:flex-row">
           {/* Player + info */}
           <div className="min-w-0 flex-1">
-            {video.play_mode === 'transcode' ? (
-              <div className="flex aspect-video w-full items-center justify-center rounded-lg bg-surface text-center text-sm text-muted">
-                <div className="px-6">
-                  此影片格式（{video.video_codec || '未知編碼'}）尚未支援線上播放，
-                  將於後續版本（Phase 2 轉碼）支援。
+            <div className="relative overflow-hidden rounded-lg bg-black">
+              <video
+                ref={videoRef}
+                controls
+                preload="metadata"
+                className="aspect-video w-full"
+                onLoadedMetadata={handleLoadedMetadata}
+                onVolumeChange={handleVolumeChange}
+              />
+              {hudVisible && <NetworkHud stats={stats} />}
+              {stream.status === 'preparing' && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-center text-sm text-muted">
+                  <div className="px-6">首次播放準備中，索引建立後將自動開始…</div>
                 </div>
-              </div>
-            ) : (
-              <div className="relative overflow-hidden rounded-lg bg-black">
-                <video
-                  ref={videoRef}
-                  controls
-                  preload="metadata"
-                  className="aspect-video w-full"
-                  onLoadedMetadata={handleLoadedMetadata}
-                  onVolumeChange={handleVolumeChange}
-                />
-                {hudVisible && <NetworkHud stats={stats} />}
-                {stream.status === 'preparing' && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-center text-sm text-muted">
-                    <div className="px-6">首次播放準備中，索引建立後將自動開始…</div>
-                  </div>
-                )}
-              </div>
-            )}
+              )}
+            </div>
 
             <div className="mt-5">
               <div className="flex flex-wrap items-start justify-between gap-3">

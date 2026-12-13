@@ -6,7 +6,9 @@
 // 測試換成 fake 即可。
 import { classifyHlsError, PREPARING_RETRY_DELAY_MS, type HlsErrorDataLike } from './hlsError'
 
-export type StreamPlayMode = 'direct' | 'remux'
+// direct plays the original file; remux and transcode both play over HLS (the
+// server decides how each HLS Segment is cut).
+export type StreamPlayMode = 'direct' | 'remux' | 'transcode'
 
 export type StreamFailure =
   | 'media-error' // <video> 換過一次 token 後仍出錯

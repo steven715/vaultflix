@@ -78,20 +78,14 @@ async function sessionListening() {
 }
 
 describe('PlayerPage play_mode', () => {
-  it('shows a notice for transcode videos instead of a player', async () => {
-    vi.mocked(videosApi.getVideo).mockResolvedValue({
-      ...base,
-      play_mode: 'transcode',
-    } as never)
-    renderPlayer()
-    expect(await screen.findByText(/尚未支援|Phase 2|無法播放/)).toBeInTheDocument()
-  })
-
-  it('does not start a stream (no stream token) for transcode videos', async () => {
+  // jsdom has neither MSE nor native HLS, so the HLS stream fails right after
+  // it starts; requesting the stream token is the proof it was started.
+  it('starts a stream for transcode videos instead of showing a notice', async () => {
     vi.mocked(videosApi.getVideo).mockResolvedValue({ ...base, play_mode: 'transcode' } as never)
     renderPlayer()
-    await screen.findByText(/尚未支援|Phase 2|無法播放/)
-    expect(videosApi.getStreamToken).not.toHaveBeenCalled()
+    await sessionListening()
+    expect(videosApi.getStreamToken).toHaveBeenCalledWith('v1')
+    expect(screen.queryByText(/尚未支援|Phase 2/)).not.toBeInTheDocument()
   })
 
   it('recovers from a stream failure when moving on to another video', async () => {
