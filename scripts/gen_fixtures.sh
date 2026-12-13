@@ -19,9 +19,10 @@
 # 供 test_hls_transcode.sh 端到端驗證 manifest → segment → 可解碼。
 #   - mpeg4 帶 `-bf 2`(B-frames 是 seek 錯位的觸發條件,同上);wmv2 是另一種常見舊編碼
 #   - 30 秒、GOP 2s:多個 6s 分段,跳抓末段才會走非零 start 的轉碼路徑
-#   - -q:v 拉高壓縮,控制 repo 內檔案大小
-# 配方與 internal/streaming/transcode_generator_ffmpeg_test.go 的
-# makeTranscodeFixture 一致(兩邊同步改)。
+#   - -q:v 31 / 單聲道 32k:壓到最小以控制 repo 內檔案大小
+# 來源畫面、長度、GOP 與 internal/streaming/transcode_generator_ffmpeg_test.go 的
+# makeTranscodeFixture 相同;壓縮參數是刻意的差異(Go 測試自產 fixture、不進 repo,
+# 不需要壓縮)。
 # =============================================================================
 
 set -euo pipefail
