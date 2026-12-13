@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { startStreamSource, type HlsInstance, type HlsPort, type StreamState } from './streamSource'
+import { startStreamSource, type HlsInstance, type HlsPort, type StreamPlayMode, type StreamState } from './streamSource'
 import { MAX_PREPARING_RETRIES, PREPARING_RETRY_DELAY_MS } from './hlsError'
 
 class FakeMedia extends EventTarget {
@@ -59,7 +59,7 @@ function fakeHlsPort(supported: boolean) {
 
 const flush = () => new Promise((r) => setTimeout(r, 0))
 
-function setup(opts: { playMode: 'direct' | 'remux'; startAt?: number; hlsSupported?: boolean; nativeHls?: boolean }) {
+function setup(opts: { playMode: StreamPlayMode; startAt?: number; hlsSupported?: boolean; nativeHls?: boolean }) {
   const media = new FakeMedia()
   media.nativeHls = opts.nativeHls ?? false
   const { port, instances } = fakeHlsPort(opts.hlsSupported ?? true)
@@ -166,7 +166,9 @@ describe('startStreamSource: direct', () => {
   })
 })
 
-describe('startStreamSource: remux', () => {
+// remux and transcode share the HLS path: only how the server cuts each HLS
+// Segment differs, so every HLS behaviour must hold for both.
+describe.each(['remux', 'transcode'] as const)('startStreamSource: %s', (playMode) => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
   })
@@ -178,7 +180,7 @@ describe('startStreamSource: remux', () => {
   const tick = () => vi.advanceTimersByTimeAsync(0)
 
   it('plays through hls.js when MSE is available', async () => {
-    const { media, instances } = setup({ playMode: 'remux' })
+    const { media, instances } = setup({ playMode })
     await tick()
     expect(instances).toHaveLength(1)
     expect(instances[0].sources).toEqual(['/api/videos/v1/hls/index.m3u8?token=t1'])
@@ -187,7 +189,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('polls while the Keyframe Index is being prepared, then plays', async () => {
-    const { instances, last } = setup({ playMode: 'remux' })
+    const { instances, last } = setup({ playMode })
     await tick()
     const hls = instances[0]
     hls.emit('error', { fatal: true, response: { code: 503 } })
@@ -199,7 +201,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('gives up preparing after the retry limit', async () => {
-    const { instances, last } = setup({ playMode: 'remux' })
+    const { instances, last } = setup({ playMode })
     await tick()
     const hls = instances[0]
     for (let i = 0; i <= MAX_PREPARING_RETRIES; i++) {
@@ -210,7 +212,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('stops polling when the Keyframe Index could not be built', async () => {
-    const { instances, last } = setup({ playMode: 'remux' })
+    const { instances, last } = setup({ playMode })
     await tick()
     const hls = instances[0]
     hls.emit('error', { fatal: true, response: { code: 503 } })
@@ -223,7 +225,7 @@ describe('startStreamSource: remux', () => {
 
   // Polled for a while, then a different error: that error, not a timeout.
   it('does not call a non-503 failure after polling a timeout', async () => {
-    const { instances, last } = setup({ playMode: 'remux' })
+    const { instances, last } = setup({ playMode })
     await tick()
     const hls = instances[0]
     hls.emit('error', { fatal: true, response: { code: 503 } })
@@ -233,34 +235,34 @@ describe('startStreamSource: remux', () => {
   })
 
   it('treats any other fatal hls.js error as a stream load failure', async () => {
-    const { instances, last } = setup({ playMode: 'remux' })
+    const { instances, last } = setup({ playMode })
     await tick()
     instances[0].emit('error', { fatal: true, response: { code: 500 } })
     expect(last()).toEqual({ status: 'failed', reason: 'stream-load-failed' })
   })
 
   it('ignores non-fatal hls.js errors', async () => {
-    const { instances, last } = setup({ playMode: 'remux' })
+    const { instances, last } = setup({ playMode })
     await tick()
     instances[0].emit('error', { fatal: false })
     expect(last()).toEqual({ status: 'loading' })
   })
 
   it('falls back to native HLS without MSE', async () => {
-    const { media, instances } = setup({ playMode: 'remux', hlsSupported: false, nativeHls: true })
+    const { media, instances } = setup({ playMode, hlsSupported: false, nativeHls: true })
     await tick()
     expect(instances).toHaveLength(0)
     expect(media.src).toBe('/api/videos/v1/hls/index.m3u8?token=t1')
   })
 
   it('reports an unsupported browser', async () => {
-    const { last } = setup({ playMode: 'remux', hlsSupported: false })
+    const { last } = setup({ playMode, hlsSupported: false })
     await tick()
     expect(last()).toEqual({ status: 'failed', reason: 'unsupported' })
   })
 
   it('dispose tears down hls.js and the pending retry', async () => {
-    const { instances, source } = setup({ playMode: 'remux' })
+    const { instances, source } = setup({ playMode })
     await tick()
     const hls = instances[0]
     hls.emit('error', { fatal: true, response: { code: 503 } })
@@ -274,7 +276,7 @@ describe('startStreamSource: remux', () => {
   // once it expires (STREAM_TOKEN_EXPIRY_MINUTES, default 60) every HLS Segment
   // gets a 401 — a long remux Video used to fail mid-playback.
   it('an expired token under hls.js (401) refreshes it and resumes at the same position', async () => {
-    const { media, instances, fetchToken, positions, last } = setup({ playMode: 'remux' })
+    const { media, instances, fetchToken, positions, last } = setup({ playMode })
     await tick()
     media.fire('loadedmetadata')
     media.currentTime = 3700
@@ -289,7 +291,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('a 401 before the first load still resumes from Watch Progress', async () => {
-    const { media, instances, positions } = setup({ playMode: 'remux', startAt: 600 })
+    const { media, instances, positions } = setup({ playMode, startAt: 600 })
     await tick()
     instances[0].emit('error', { fatal: true, response: { code: 401 } })
     await tick()
@@ -299,7 +301,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('a second 401 before playback recovers fails instead of looping', async () => {
-    const { instances, fetchToken, last } = setup({ playMode: 'remux' })
+    const { instances, fetchToken, last } = setup({ playMode })
     await tick()
     instances[0].emit('error', { fatal: true, response: { code: 401 } })
     await tick()
@@ -310,7 +312,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('a media error under hls.js refreshes the token and rebuilds hls.js at the same position', async () => {
-    const { media, instances, positions } = setup({ playMode: 'remux' })
+    const { media, instances, positions } = setup({ playMode })
     await tick()
     media.fire('loadedmetadata')
     media.currentTime = 900
@@ -323,7 +325,7 @@ describe('startStreamSource: remux', () => {
   })
 
   it('a media error on native HLS refreshes the token into the src', async () => {
-    const { media } = setup({ playMode: 'remux', hlsSupported: false, nativeHls: true })
+    const { media } = setup({ playMode, hlsSupported: false, nativeHls: true })
     await tick()
     media.fire('error')
     await tick()
