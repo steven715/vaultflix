@@ -141,6 +141,8 @@ ffmpeg CLI 的 input seek（`-ss` 在 `-i` 前）落點**不保證**等於請求
 - **精準邊界交給只在 keyframe 切檔的機制**（segment muxer `-segment_time 0` + `-copyts`），從輸出端依絕對時間挑出目標區間 —— 不要用 output 端 `-ss`/`-t` 裁 `-c copy` 的流（以 dts 比對且等 keyframe，會把目標 GOP 整個丟掉）
 - 產生後驗證：選中分片的起點與目標不符時回 error，寧可 500 也不送出錯位內容
 - **轉碼時邊界用 `trim` / `atrim` filter 裁定**（`internal/streaming/transcode_generator.go`）：轉碼會解出每一幀，搭配 `-copyts` 時 filter 看到的是來源的絕對 pts，裁出 `[start, end)` 後 x264 的第一幀必是 keyframe，段首自然落在 start。不要用 output 端 `-ss` / `-t` / `-to`：即使有 `-copyts`，它們也會把輸出時間軸 rebase 回 0，每一段都從 0 起算
+- **轉碼產生後也要驗證**：trim 裁不到任何幀時 ffmpeg 照樣 exit 0、留下空檔，所以 `FFmpegTranscodeGenerator` 會用 ffprobe 讀輸出的首個 video 封包，空的或晚於 start 就回 error
+- **已知限制：`start_time` 不是 0 的來源**（mpegts 等）。keyframe pts 是絕對時間，但 `ProbeKeyframes` 的總長是相對的 format duration，`GroupSegments` 又強制段 0 從 0 起算，manifest 會對不上內容。remux 與 transcode 對這類檔案都會回 error，不會送出錯位內容。2026-12-13 核實片庫 213 部非 direct 影片沒有任何一部 `start_time` > 0.5s，真的出現時要改的是 keyframe 索引的時間軸模型，不是 Segment Generator
 - **段 0 會整段往後平移數十毫秒**：t=0 附近 x264 B-frames 與 AAC priming 產生負的 dts，mpegts muxer 把整段平移。影音一起移、不影響同步，remux 與 transcode 都有，hls.js 能吸收。測試對段 0 放寬容差，其他段維持嚴格
 
 ### 內容對齊要測產物，不是測參數

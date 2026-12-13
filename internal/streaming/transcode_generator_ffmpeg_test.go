@@ -38,7 +38,11 @@ func probeCodec(t *testing.T, path, stream string) string {
 		t.Fatalf("ffprobe codec failed for %s: %v", path, err)
 	}
 	// mpegts 會在 program 與 stream 區段各列一次同一條 stream,取第一個即可。
-	return strings.Fields(string(out) + " ")[0]
+	fields := strings.Fields(string(out))
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
 }
 
 // TestTranscodeGenerate_ContentMatchesBoundary 驗證 Transcode 分段的核心契約:
@@ -147,4 +151,18 @@ func probeAudioPackets(t *testing.T, path string) (first, last float64) {
 		t.Fatalf("no audio packets in %s", path)
 	}
 	return first, last
+}
+
+// TestTranscodeGenerate_EmptyWindow 驗證時間窗內沒有任何幀時回錯誤,不寫出空段。
+// 實際情境:舊 AVI/WMV 的 duration metadata 比實際內容長,最後一段落在內容之外。
+// ffmpeg 對空的 trim 結果照樣 exit 0 並留下 0 byte 的檔案,空段會被快取並送給 hls.js。
+func TestTranscodeGenerate_EmptyWindow(t *testing.T) {
+	requireFFmpeg(t)
+	input := makeTranscodeFixture(t, "mpeg4.avi", "-c:v", "mpeg4", "-c:a", "libmp3lame")
+	outPath := filepath.Join(t.TempDir(), SegmentName(9))
+
+	err := NewFFmpegTranscodeGenerator().Generate(context.Background(), input, outPath, 32, 6)
+	if err == nil {
+		t.Fatal("Generate past the end of the content succeeded, want error")
+	}
 }
