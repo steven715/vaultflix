@@ -11,11 +11,9 @@
   - **已排除**：預轉存檔（+343GB×N 儲存，已否決，見 ADR-0009）。
   - **追蹤**：#87（sub-issues #88–#91，看板 [Vaultflix Project](https://github.com/users/steven715/projects/3)）
 
-- [ ] **程式碼對齊術語表** — 2026-09-28 建立術語表時只統一了文件用語，程式碼仍用舊名。拆成獨立 Refactor PR：
+- [ ] **程式碼對齊術語表** — 2026-09-28 建立術語表時只統一了文件用語，程式碼仍用舊名。UI 文案與 Watch Progress 識別字已完成（#93）；裸用的 `label` / `source` / `scope` 決定維持現狀。剩下：
   - **Performer / Maker 遷移（ADR-0010）**：`actresses` → performers（DB / Go / API）；`actor`、`studio` Tag 資料遷移成 Performer / Maker 後淘汰這兩個 category
-  - **識別字**：Watch Progress 欄位（`progress_seconds` vs `watch_progress`）、裸用的 `label` / `source` / `scope` 視改動成本決定是否改名
-  - **追蹤**：#93（識別字 #95；Performer / Maker 遷移不在內，等 Enrichment 恢復）
-  - 觸發：開始 Enrichment ② 之前（Performer 遷移是其前提）
+  - 觸發：開始 Enrichment ② 之前（Performer 遷移是其前提），屆時再開 issue
 
 ### ⏸ 暫停
 
@@ -78,6 +76,10 @@
   - **重要性**：開發速度
   - **原觸發條件**（任一滿足即啟動）：Admin 頁面 ≥ 5 頁 ✅／發生第 2 次因共用元件改動導致另一端非預期 side effect／Admin 需要獨立的認證流程或部署節奏
   - **下一步**：先做前置步驟 lazy loading code splitting（`web/src` 目前沒有任何 `lazy(`，成本低，立即減少 client bundle），再評估是否真的拆 repo
+
+- [ ] **移除舊的 MinIO 影片儲存路徑** — 影片早已改存本機磁碟（Media Source + `file_path`），但 `videos.minio_object_key`、`PlaybackSource.LegacyObjectKey`、刪除影片時的 MinIO 刪除、`MINIO_VIDEO_BUCKET` 仍留在程式碼裡。2026-12-13 核實：498 部影片的 `minio_object_key` 全是空字串，`vaultflix-videos` bucket 0 個物件，全是走不到的死路徑。
+  - **重要性**：開發速度（每次碰影片程式碼都要先釐清這個欄位存什麼）
+  - **追蹤**：#100
 
 ---
 
