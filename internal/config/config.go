@@ -61,8 +61,13 @@ type Config struct {
 
 	// TranscodeCacheMaxBytes bounds the on-demand segment cache size; the
 	// least-recently-accessed video dir is evicted when the total exceeds it.
-	// <=0 disables the cap (idle sweep still applies).
+	// <=0 disables the cap (idle sweep still applies). The remux and transcode
+	// Segment caches split it evenly.
 	TranscodeCacheMaxBytes int64
+
+	// TranscodeMaxConcurrent caps how many transcode HLS Segments are encoded at
+	// once; further requests wait for a slot instead of failing.
+	TranscodeMaxConcurrent int
 }
 
 func (c *Config) DatabaseDSN() string {
@@ -110,6 +115,7 @@ func Load() (*Config, error) {
 
 		TranscodeCacheDir:      getEnv("TRANSCODE_CACHE_DIR", "/var/cache/vaultflix/transcode"),
 		TranscodeCacheMaxBytes: getEnvInt64("TRANSCODE_CACHE_MAX_BYTES", 20*1024*1024*1024),
+		TranscodeMaxConcurrent: getEnvInt("TRANSCODE_MAX_CONCURRENT", 2),
 	}
 
 	if err := cfg.validateSecrets(); err != nil {

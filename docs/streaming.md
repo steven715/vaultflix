@@ -25,13 +25,17 @@
 |---|---|---|---|
 | **direct** | MP4/MOV 容器 + h264 + aac/mp3 | 原生 `<video src>` + HTTP Range（`http.ServeFile`，可 X-Accel 卸載給 nginx，見 ADR-0008） | 瀏覽器（不可控） |
 | **remux** | 編碼相容、容器不相容（MKV/AVI） | keyframe 索引 → VOD manifest → 逐段 on-demand `ffmpeg -c copy` 切 mpegts（`internal/streaming/`）→ hls.js (MSE) 播放 | hls.js config（可控） |
-| **transcode** | 編碼不相容（mpeg4/wmv/hevc…） | 實作中（#87）：Segment Generator 已支援 libx264 + aac 轉碼（`FFmpegTranscodeGenerator`），尚未接進 `HLSService`，前端仍顯示占位訊息 | hls.js config（可控，接上後與 remux 共用） |
+| **transcode** | 編碼不相容（mpeg4/wmv/hevc…） | 與 remux 同一條 HLS 管線，只換 Segment 的產生方式：逐段 on-demand 以 libx264 + aac 轉碼（`FFmpegTranscodeGenerator`）。後端已就緒，前端接上前仍顯示占位訊息（#90） | hls.js config（可控） |
 
-remux 路徑的單一入口是 `HLSService`（`internal/service/hls_service.go`），只開兩個呼叫：
+HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/service/hls_service.go`），只開兩個呼叫：
 `Manifest(videoID)` 與 `Segment(videoID, name)`。它在 seam 後面依序做：`VideoService.ResolvePlayback`
-（路徑 + Play Mode，非 remux 回 `ErrNotRemux`）→ `KeyframeService.LookupOrProbe`（Keyframe Index 不存在時觸發背景探測
+（路徑 + Play Mode，direct 回 `ErrNotHLS`）→ `KeyframeService.LookupOrProbe`（Keyframe Index 不存在時觸發背景探測
 並回 `ErrStreamPreparing`）→ 檔名文法（`streaming.SegmentName` / `ParseSegmentName` 成對）與範圍檢查 →
-`SegmentCache.EnsureSegment`。HLS handler 只做 token 改寫與 error → HTTP 對映。
+該 Play Mode 自己的 `SegmentCache.EnsureSegment`。HLS handler 只做 token 改寫與 error → HTTP 對映。
+
+**每個 HLS Play Mode 各有一個 HLS Segment 快取（`SegmentCache`）**（`HLSSegmentStores`，快取目錄下的 `remux/`、`transcode/`，`TRANSCODE_CACHE_MAX_BYTES` 兩者平分）。分開是為了讓重新分類 Play Mode 的 Video（例如 Codec Backfill 之後）不會吃到另一種方式切的舊 HLS Segment；新增 Play Mode 時比照加一個 store，不要讓兩種產物共用快取。
+
+**同時轉碼數有上限**（`streaming.LimitedGenerator`，`TRANSCODE_MAX_CONCURRENT`，預設 2）。名額滿時等待名額、不回錯誤：規模前提是個位數串流，超限只該變慢。不要改成回 503（播放器會當「準備中」輪詢），真要拒絕得另選狀態碼。
 
 **HLS 的 503 只代表「準備中」。** hls.js 的錯誤只帶狀態碼、拿不到 body，播放器（`web/src/lib/hlsError.ts`）
 因此把任何 503 都當「Keyframe Index 探測中」輪詢重試（上限 20 次 ≈ 80s）。其他無法播放的狀態必須用別的狀態碼
@@ -129,7 +133,7 @@ Media Info、Thumbnail、Preview 的產生只能呼叫 `service.MediaProcessor`�
 
 ### Keyframe Index 何時建立，只由 `KeyframeService` 決定
 
-產生或改變 Video Play Mode 依據（容器、codec）的 Job 項目，完成後呼叫 `KeyframeService.EnsureIndex(ctx, video, absPath)`，不自己判斷「是不是 remux」：非 remux 時它是 no-op。目前呼叫者是 Import、Codec Backfill、Keyframe Backfill，都在 Media Lane 的項目內**同步**執行，所以探測與其他 ffmpeg 工作一樣一次只跑一個（ADR-0014）。Import 與 Codec Backfill 的主要產物（Video、codec）已寫入，建立失敗只記 warn、不讓項目失敗（Keyframe Backfill 則算失敗）：播放時 `LookupOrProbe` 會再觸發探測（唯一的非同步路徑，per-video 去重）；但檔案本身無法建立索引（ffprobe 失敗、找不到 keyframe）時，`KeyframeService` 會記住 10 分鐘，冷卻期內播放直接回 422、不重探。新增會改變 Play Mode 的流程時，比照呼叫 `EnsureIndex`，不要另開 goroutine。
+產生或改變 Video Play Mode 依據（容器、codec）的 Job 項目，完成後呼叫 `KeyframeService.EnsureIndex(ctx, video, absPath)`，不自己判斷「走不走 HLS」：direct 時它是 no-op，remux 與 transcode 都會建索引。目前呼叫者是 Import、Codec Backfill、Keyframe Backfill，都在 Media Lane 的項目內**同步**執行，所以探測與其他 ffmpeg 工作一樣一次只跑一個（ADR-0014）。Import 與 Codec Backfill 的主要產物（Video、codec）已寫入，建立失敗只記 warn、不讓項目失敗（Keyframe Backfill 則算失敗）：播放時 `LookupOrProbe` 會再觸發探測（唯一的非同步路徑，per-video 去重）；但檔案本身無法建立索引（ffprobe 失敗、找不到 keyframe）時，`KeyframeService` 會記住 10 分鐘，冷卻期內播放直接回 422、不重探。新增會改變 Play Mode 的流程時，比照呼叫 `EnsureIndex`，不要另開 goroutine。
 
 ### Input seek 落點不可信，邊界在輸出端裁定
 

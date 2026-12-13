@@ -15,7 +15,7 @@ func newTestKeyframeBackfill(videos []model.Video, files mediaFileResolver) (*Ke
 	return NewKeyframeBackfill(svc, &fakeKfVideoRepo{videos: videos}, files), repo, svc
 }
 
-func TestKeyframeBackfill_List_OnlyRemuxVideos(t *testing.T) {
+func TestKeyframeBackfill_List_OnlyHLSVideos(t *testing.T) {
 	b, _, _ := newTestKeyframeBackfill([]model.Video{
 		{ID: "remux1", OriginalFilename: "a.avi", VideoCodec: "h264", AudioCodec: "aac"},
 		{ID: "direct1", OriginalFilename: "b.mp4", VideoCodec: "h264", AudioCodec: "aac"},
@@ -26,8 +26,8 @@ func TestKeyframeBackfill_List_OnlyRemuxVideos(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(got) != 1 || got[0].ID != "remux1" {
-		t.Errorf("List = %+v, want only remux1", got)
+	if len(got) != 2 || got[0].ID != "remux1" || got[1].ID != "transcode1" {
+		t.Errorf("List = %+v, want remux1 and transcode1", got)
 	}
 }
 

@@ -46,7 +46,7 @@ func TestWriteError_MapsDomainErrors(t *testing.T) {
 	}{
 		{model.ErrNotFound, http.StatusNotFound, model.CodeNotFound},
 		{&model.NotFoundError{What: "tag"}, http.StatusNotFound, model.CodeNotFound},
-		{model.ErrNotRemux, http.StatusNotFound, model.CodeNotFound},
+		{model.ErrNotHLS, http.StatusNotFound, model.CodeNotFound},
 		{model.ErrPathNotExist, http.StatusNotFound, model.CodeFileNotFound},
 		{model.ErrPathNotAllowed, http.StatusForbidden, model.CodePathNotAllowed},
 		{model.ErrInvalidInput, http.StatusBadRequest, model.CodeBadRequest},

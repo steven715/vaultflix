@@ -18,16 +18,33 @@ var threeSegments = []model.SegmentBoundary{
 	{Start: 14.341, Duration: 3.5},
 }
 
-// newTestHLSService wires HLSService to a real SegmentCache in a temp dir; only
-// ffmpeg (SegmentGenerator) is faked.
-func newTestHLSService(t *testing.T, videos *mock.PlaybackResolver, index *mock.KeyframeLookup) (*HLSService, *mock.SegmentGenerator) {
+// hlsGenerators are the fake ffmpeg behind each Play Mode's SegmentCache.
+type hlsGenerators struct {
+	remux, transcode *mock.SegmentGenerator
+}
+
+// newTestHLSServiceWithGenerators wires HLSService to real SegmentCaches in
+// temp dirs, one per HLS Play Mode; only ffmpeg (SegmentGenerator) is faked.
+func newTestHLSServiceWithGenerators(t *testing.T, videos *mock.PlaybackResolver, index *mock.KeyframeLookup) (*HLSService, hlsGenerators) {
 	t.Helper()
-	gen := &mock.SegmentGenerator{}
-	cache, err := streaming.NewSegmentCache(gen, t.TempDir(), time.Minute, 0)
+	gens := hlsGenerators{remux: &mock.SegmentGenerator{}, transcode: &mock.SegmentGenerator{}}
+	remux, err := streaming.NewSegmentCache(gens.remux, t.TempDir(), time.Minute, 0)
 	if err != nil {
 		t.Fatalf("NewSegmentCache: %v", err)
 	}
-	return NewHLSService(videos, index, cache), gen
+	transcode, err := streaming.NewSegmentCache(gens.transcode, t.TempDir(), time.Minute, 0)
+	if err != nil {
+		t.Fatalf("NewSegmentCache: %v", err)
+	}
+	return NewHLSService(videos, index, HLSSegmentStores{Remux: remux, Transcode: transcode}), gens
+}
+
+// newTestHLSService is newTestHLSServiceWithGenerators for tests that only
+// play remux Videos; it returns the remux generator.
+func newTestHLSService(t *testing.T, videos *mock.PlaybackResolver, index *mock.KeyframeLookup) (*HLSService, *mock.SegmentGenerator) {
+	t.Helper()
+	svc, gens := newTestHLSServiceWithGenerators(t, videos, index)
+	return svc, gens.remux
 }
 
 func remuxVideo() *mock.PlaybackResolver {
@@ -83,22 +100,69 @@ func TestHLSSegment_EveryManifestNameIsServable(t *testing.T) {
 	}
 }
 
-func TestHLSService_RejectsNonRemuxWithoutTouchingIndex(t *testing.T) {
-	for _, mode := range []model.PlayMode{model.PlayModeDirect, model.PlayModeTranscode} {
-		t.Run(string(mode), func(t *testing.T) {
-			index := &mock.KeyframeLookup{Segments: threeSegments}
-			svc, _ := newTestHLSService(t, &mock.PlaybackResolver{Path: "/mnt/host/D/a.mp4", Mode: mode}, index)
+func TestHLSService_RejectsDirectWithoutTouchingIndex(t *testing.T) {
+	index := &mock.KeyframeLookup{Segments: threeSegments}
+	svc, _ := newTestHLSService(t, &mock.PlaybackResolver{Path: "/mnt/host/D/a.mp4", Mode: model.PlayModeDirect}, index)
 
-			if _, err := svc.Manifest(context.Background(), "v1"); !errors.Is(err, model.ErrNotRemux) {
-				t.Errorf("Manifest err = %v, want ErrNotRemux", err)
+	if _, err := svc.Manifest(context.Background(), "v1"); !errors.Is(err, model.ErrNotHLS) {
+		t.Errorf("Manifest err = %v, want ErrNotHLS", err)
+	}
+	if _, err := svc.Segment(context.Background(), "v1", "seg00000.ts"); !errors.Is(err, model.ErrNotHLS) {
+		t.Errorf("Segment err = %v, want ErrNotHLS", err)
+	}
+	if index.Calls() != 0 {
+		t.Errorf("Keyframe Index looked up %d times for a direct video", index.Calls())
+	}
+}
+
+// Each HLS Play Mode cuts its HLS Segments with its own generator: remux copies
+// the streams, transcode re-encodes them.
+func TestHLSSegment_UsesTheGeneratorOfThePlayMode(t *testing.T) {
+	tests := []struct {
+		mode          model.PlayMode
+		wantRemux     int
+		wantTranscode int
+	}{
+		{model.PlayModeRemux, 1, 0},
+		{model.PlayModeTranscode, 0, 1},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.mode), func(t *testing.T) {
+			videos := &mock.PlaybackResolver{Path: "/mnt/host/D/a.avi", Mode: tt.mode}
+			svc, gens := newTestHLSServiceWithGenerators(t, videos, &mock.KeyframeLookup{Segments: threeSegments})
+
+			if _, err := svc.Manifest(context.Background(), "v1"); err != nil {
+				t.Fatalf("Manifest: %v", err)
 			}
-			if _, err := svc.Segment(context.Background(), "v1", "seg00000.ts"); !errors.Is(err, model.ErrNotRemux) {
-				t.Errorf("Segment err = %v, want ErrNotRemux", err)
+			if _, err := svc.Segment(context.Background(), "v1", "seg00001.ts"); err != nil {
+				t.Fatalf("Segment: %v", err)
 			}
-			if index.Calls() != 0 {
-				t.Errorf("Keyframe Index looked up %d times for a %s video", index.Calls(), mode)
+			if got := len(gens.remux.Calls()); got != tt.wantRemux {
+				t.Errorf("remux generator calls = %d, want %d", got, tt.wantRemux)
+			}
+			if got := len(gens.transcode.Calls()); got != tt.wantTranscode {
+				t.Errorf("transcode generator calls = %d, want %d", got, tt.wantTranscode)
 			}
 		})
+	}
+}
+
+// A Video reclassified from remux to transcode (e.g. after a Codec Backfill)
+// must not be served the HLS Segments cached under its old Play Mode.
+func TestHLSSegment_ReclassifiedVideoDoesNotReuseOldSegments(t *testing.T) {
+	videos := &mock.PlaybackResolver{Path: "/mnt/host/D/a.avi", Mode: model.PlayModeRemux}
+	svc, gens := newTestHLSServiceWithGenerators(t, videos, &mock.KeyframeLookup{Segments: threeSegments})
+
+	if _, err := svc.Segment(context.Background(), "v1", "seg00000.ts"); err != nil {
+		t.Fatalf("Segment as remux: %v", err)
+	}
+	videos.Mode = model.PlayModeTranscode
+	if _, err := svc.Segment(context.Background(), "v1", "seg00000.ts"); err != nil {
+		t.Fatalf("Segment as transcode: %v", err)
+	}
+
+	if got := len(gens.transcode.Calls()); got != 1 {
+		t.Errorf("transcode generator calls = %d, want 1 (the cached remux Segment was served instead)", got)
 	}
 }
 

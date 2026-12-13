@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -34,6 +35,8 @@ const (
 	// (如 1fps 的簡報/監控片)可達 1s,故容差取 2s:仍能攔下整個 GOP 消失的缺洞
 	// (清單列損壞),不誤殺慢速 frame rate 的正常內容。
 	continuityTol = 2.0
+	// remuxTimeout 是單段 remux 的逾時上限(-c copy 正常亞秒級,逾時代表輸入檔或磁碟異常)。
+	remuxTimeout = 60 * time.Second
 	// segmentListName 是 segment muxer 輸出的 CSV 清單檔名(buildSegmentArgs 與
 	// Generate 共用,單一定義避免兩處字面值漂移)。
 	segmentListName = "list.csv"
@@ -95,6 +98,8 @@ func (g *FFmpegSegmentGenerator) Generate(ctx context.Context, inputPath, outPat
 		}
 	}()
 
+	ctx, cancel := context.WithTimeout(ctx, remuxTimeout)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffmpeg", buildSegmentArgs(inputPath, partsDir, start, duration)...)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

@@ -13,10 +13,6 @@ import (
 	"github.com/steven/vaultflix/internal/model"
 )
 
-// segmentGenTimeout 是單段 ffmpeg 產生的逾時上限(-c copy 正常亞秒級,
-// 逾時代表輸入檔或磁碟異常)。
-const segmentGenTimeout = 60 * time.Second
-
 // SegmentCache 管理 per-video 的 on-demand HLS 分段快取。
 // 同段並發請求去重(單一 ffmpeg);清理雙軌:idle sweep(整片目錄閒置逾時)
 // + LRU 容量上限(總量超過 maxBytes 踢最久未存取的整片目錄)。
@@ -108,9 +104,9 @@ func (c *SegmentCache) generate(ctx context.Context, videoID, inputPath, dir, pa
 		return "", fmt.Errorf("failed to create video cache dir: %w", err)
 	}
 	tmp := path + ".tmp"
-	genCtx, cancel := context.WithTimeout(ctx, segmentGenTimeout)
-	defer cancel()
-	if err := c.gen.Generate(genCtx, inputPath, tmp, seg.Start, seg.Duration); err != nil {
+	// 逾時由各 SegmentGenerator 自己從 ffmpeg 開跑時起算:等待轉碼名額
+	// (LimitedGenerator)不該吃掉產生本身的時間預算,轉碼的預算也比 remux 大。
+	if err := c.gen.Generate(ctx, inputPath, tmp, seg.Start, seg.Duration); err != nil {
 		if rmErr := os.Remove(tmp); rmErr != nil && !os.IsNotExist(rmErr) {
 			slog.Warn("failed to remove tmp segment", "path", tmp, "error", rmErr)
 		}

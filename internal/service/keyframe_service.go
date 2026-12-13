@@ -82,7 +82,7 @@ func (s *KeyframeService) LookupOrProbe(ctx context.Context, videoID, absPath st
 	return idx.Segments, nil
 }
 
-// EnsureIndex builds v's Keyframe Index from absPath when v plays by remux,
+// EnsureIndex builds v's Keyframe Index from absPath when v plays over HLS (remux or transcode),
 // bounded by probeTimeout; other Play Modes never read one, so it is a no-op
 // for them. Returns a wrapped probe or store error.
 func (s *KeyframeService) EnsureIndex(ctx context.Context, v *model.Video, absPath string) error {
@@ -97,10 +97,11 @@ func (s *KeyframeService) EnsureIndex(ctx context.Context, v *model.Video, absPa
 	return nil
 }
 
-// usesKeyframeIndex reports whether v plays by remux, the only Play Mode that
-// reads a Keyframe Index.
+// usesKeyframeIndex reports whether v plays over HLS (remux or transcode), the
+// Play Modes whose Segment Boundaries come from a Keyframe Index.
 func usesKeyframeIndex(v *model.Video) bool {
-	return videoPlayMode(v) == model.PlayModeRemux
+	mode := videoPlayMode(v)
+	return mode == model.PlayModeRemux || mode == model.PlayModeTranscode
 }
 
 // triggerProbe 非同步探測 absPath 並寫入邊界表;同片探測進行中時重複觸發為 no-op。

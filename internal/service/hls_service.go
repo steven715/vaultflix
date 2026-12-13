@@ -32,28 +32,36 @@ type segmentStore interface {
 	EnsureSegment(ctx context.Context, videoID, inputPath string, idx int, seg model.SegmentBoundary) (string, error)
 }
 
-// HLSService serves remux Videos as VOD HLS: a manifest built from the
-// Keyframe Index, and HLS Segments cut on demand. Callers only name a Video
-// and, for an HLS Segment, the file name the manifest listed.
+// HLSSegmentStores holds one HLS Segment store per HLS Play Mode. Each store
+// caches only its own Play Mode's output, so a Video reclassified between
+// remux and transcode is never served HLS Segments cut the other way.
+type HLSSegmentStores struct {
+	Remux     segmentStore // copies the streams (ffmpeg -c copy)
+	Transcode segmentStore // re-encodes to h264 + aac
+}
+
+// HLSService serves remux and transcode Videos as VOD HLS: a manifest built
+// from the Keyframe Index, and HLS Segments cut on demand. Callers only name a
+// Video and, for an HLS Segment, the file name the manifest listed.
 type HLSService struct {
 	videos   playbackResolver
 	index    segmentIndex
-	segments segmentStore
+	segments HLSSegmentStores
 }
 
 // NewHLSService creates an HLSService.
-func NewHLSService(videos playbackResolver, index segmentIndex, segments segmentStore) *HLSService {
+func NewHLSService(videos playbackResolver, index segmentIndex, segments HLSSegmentStores) *HLSService {
 	return &HLSService{videos: videos, index: index, segments: segments}
 }
 
 // Manifest returns the VOD m3u8 of a Video. Segment URIs are bare file names;
 // the caller appends any auth query.
 //
-// Returns model.ErrNotRemux (wrapped) for a Video whose Play Mode is not remux;
+// Returns model.ErrNotHLS (wrapped) for a direct Video;
 // model.ErrStreamPreparing (wrapped) while the Keyframe Index is being probed;
 // otherwise follows VideoService.ResolvePlayback's error contract.
 func (s *HLSService) Manifest(ctx context.Context, videoID string) ([]byte, error) {
-	_, segs, err := s.boundaries(ctx, videoID)
+	_, _, segs, err := s.boundaries(ctx, videoID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to build manifest: %w", err)
 	}
@@ -71,36 +79,54 @@ func (s *HLSService) Segment(ctx context.Context, videoID, name string) (string,
 	if !ok {
 		return "", &model.InvalidParamError{Message: "invalid segment name"}
 	}
-	inputPath, segs, err := s.boundaries(ctx, videoID)
+	store, inputPath, segs, err := s.boundaries(ctx, videoID)
 	if err != nil {
 		return "", fmt.Errorf("failed to serve hls segment %q: %w", name, err)
 	}
 	if idx >= len(segs) {
 		return "", fmt.Errorf("segment %d of video %s (has %d): %w", idx, videoID, len(segs), model.ErrNotFound)
 	}
-	path, err := s.segments.EnsureSegment(ctx, videoID, inputPath, idx, segs[idx])
+	path, err := store.EnsureSegment(ctx, videoID, inputPath, idx, segs[idx])
 	if err != nil {
 		return "", fmt.Errorf("failed to ensure segment %d of video %s: %w", idx, videoID, err)
 	}
 	return path, nil
 }
 
-// boundaries resolves a remux Video and loads its Segment Boundary table.
-func (s *HLSService) boundaries(ctx context.Context, videoID string) (string, []model.SegmentBoundary, error) {
+// boundaries resolves an HLS Video and loads its Segment Boundary table, along
+// with the store that cuts HLS Segments for its Play Mode.
+func (s *HLSService) boundaries(ctx context.Context, videoID string) (segmentStore, string, []model.SegmentBoundary, error) {
 	src, err := s.videos.ResolvePlayback(ctx, videoID)
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to resolve playback of video %s: %w", videoID, err)
+		return nil, "", nil, fmt.Errorf("failed to resolve playback of video %s: %w", videoID, err)
 	}
 	if src.IsLegacy() {
 		// A legacy MinIO-stored Video has no file on disk to cut Segments from.
-		return "", nil, fmt.Errorf("video %s has no file on a media source: %w", videoID, model.ErrNotFound)
+		return nil, "", nil, fmt.Errorf("video %s has no file on a media source: %w", videoID, model.ErrNotFound)
 	}
-	if src.PlayMode != model.PlayModeRemux {
-		return "", nil, fmt.Errorf("video %s is %s: %w", videoID, src.PlayMode, model.ErrNotRemux)
+	if src.PlayMode != model.PlayModeRemux && src.PlayMode != model.PlayModeTranscode {
+		return nil, "", nil, fmt.Errorf("video %s is %s: %w", videoID, src.PlayMode, model.ErrNotHLS)
+	}
+	store := s.storeFor(src.PlayMode)
+	if store == nil {
+		// A wiring bug, not a client error: surface it as a 500, not a 404.
+		return nil, "", nil, fmt.Errorf("no hls segment store wired for %s", src.PlayMode)
 	}
 	segs, err := s.index.LookupOrProbe(ctx, videoID, src.Path)
 	if err != nil {
-		return "", nil, fmt.Errorf("failed to look up segments of video %s: %w", videoID, err)
+		return nil, "", nil, fmt.Errorf("failed to look up segments of video %s: %w", videoID, err)
 	}
-	return src.Path, segs, nil
+	return store, src.Path, segs, nil
+}
+
+// storeFor returns the HLS Segment store of an HLS Play Mode (nil if unwired).
+func (s *HLSService) storeFor(mode model.PlayMode) segmentStore {
+	switch mode {
+	case model.PlayModeRemux:
+		return s.segments.Remux
+	case model.PlayModeTranscode:
+		return s.segments.Transcode
+	default:
+		return nil
+	}
 }

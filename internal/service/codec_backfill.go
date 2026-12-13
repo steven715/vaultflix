@@ -16,7 +16,7 @@ type codecVideoRepo interface {
 
 // CodecBackfill is the codec kind of Backfill: it probes the video and
 // audio codec of every Video whose Media Info lacks them, and builds the
-// Keyframe Index of those that turn out to play by remux. BackfillRunner
+// Keyframe Index of those that turn out to play over HLS. BackfillRunner
 // drives it.
 type CodecBackfill struct {
 	videoRepo codecVideoRepo

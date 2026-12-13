@@ -37,7 +37,7 @@ func httpErrorFor(err error) (h httpError, ok bool) {
 		return httpError{http.StatusConflict, model.CodeConflict, "conflicts with the current state"}, true
 	case errors.Is(err, model.ErrPathNotExist):
 		return httpError{http.StatusNotFound, model.CodeFileNotFound, "file not found"}, true
-	case errors.Is(err, model.ErrNotFound), errors.Is(err, model.ErrNotRemux):
+	case errors.Is(err, model.ErrNotFound), errors.Is(err, model.ErrNotHLS):
 		return httpError{http.StatusNotFound, model.CodeNotFound, "not found"}, true
 	case errors.Is(err, model.ErrPathNotAllowed):
 		return httpError{http.StatusForbidden, model.CodePathNotAllowed, "path outside the allowed area"}, true
