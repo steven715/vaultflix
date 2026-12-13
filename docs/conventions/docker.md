@@ -54,6 +54,15 @@ services:
 - 新增磁碟只需在 `docker-compose.media.yml` 的 anchor 加一行 + 在 Admin UI 新增 Media Source
 - `task up` 會自動把這個檔案疊在最後；整合測試**刻意不疊**，改掛 `.ci/fixtures`，維持 host OS 無關
 
+### 掛載點空掉時：重建容器，不是重啟
+
+Windows + WSL 上，Docker Desktop 若比 WSL 先掛好 `/mnt/d` 等磁碟就啟動，容器會綁到**空目錄**。所有服務照樣 healthy，但每個 `/stream` 都 404（找不到檔案）。
+
+- 判斷方式：容器內 `ls /mnt/host/<名稱>` 是空的，WSL 裡 `ls /mnt/d/...` 卻有檔案
+- **修法是重建**（`up -d --force-recreate vaultflix-api vaultflix-nginx`）；`docker restart` 會沿用原本的空綁定，沒用
+- `task up` 已內建：起完 stack 後跑 `scripts/check-media-mounts.sh`，`/mnt/host/` 下的掛載是空的就自動重建 api 與 nginx 一次，仍然空才報錯。所以 Docker Desktop 重啟後、影片突然全部播不了，第一步就是 `task up`
+- `task up` 也會先檢查連不連得到 Docker daemon。在 WSL 裡 `docker` 連不上時，先確認 Docker Desktop 有在跑、Settings → Resources → WSL integration 有勾這個 distro（沒在跑時 `/usr/bin/docker` 的 symlink 會斷，shell 會退回 Windows 版 CLI）
+
 ## 單一執行 stack（ADR-0011）
 
 - `docker-compose.yml` 就是日常跑的 stack：API 是 `Dockerfile` 預設（最後一個）stage 的編譯後 binary，`VIDEO_XACCEL_PREFIX` 在 base 設定，所以 bytes 一律由 nginx 送。不要再加 dev/prod override 檔；改 code 後 `task up` 重 build
