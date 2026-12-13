@@ -136,23 +136,15 @@ run_import() {
     echo "$job_resp"
 }
 
-# 確保 DB 中至少有一筆影片，回傳第一筆影片 ID。
-# 若目前沒有影片（例如 videos 套件刪光了唯一的 fixture 影片），就用 fixture
-# 重新匯入一次，讓依賴影片的套件（tags）不受套件執行順序影響。
-ensure_video() {
+# 找到（或建立）掛 fixture 目錄的 media source 並觸發匯入（冪等，已匯入的檔案會 skip）。
+# 套件可能被 test_videos.sh 刪掉需要的影片，需要特定 fixture 的套件先呼叫這個自我佈建。
+# 用法: import_fixture_source "$ADMIN_TOKEN"；找不到也建不了 source 時回傳 1
+import_fixture_source() {
     local token="$1"
     local import_dir="${IMPORT_DIR:-/mnt/host/videos}"
     local source_label="${SOURCE_LABEL:-integration-test}"
-    local video_id source_id
+    local source_id
 
-    video_id=$(curl -s "${API_BASE}/api/videos?page_size=1" \
-        -H "Authorization: Bearer ${token}" | jq -r '.data[0].id // empty')
-    if [ -n "$video_id" ]; then
-        echo "$video_id"
-        return 0
-    fi
-
-    # 找現有 source 或建立一個
     source_id=$(curl -s "${API_BASE}/api/media-sources" \
         -H "Authorization: Bearer ${token}" | jq -r \
         ".data[] | select(.mount_path == \"${import_dir}\") | .id // empty" | head -1)
@@ -164,11 +156,28 @@ ensure_video() {
             | jq -r '.data.id // empty')
     fi
     if [ -z "$source_id" ]; then
-        echo ""
+        return 1
+    fi
+    run_import "$token" "$source_id" >/dev/null
+}
+
+# 確保 DB 中至少有一筆影片，回傳第一筆影片 ID。
+# 若目前沒有影片（例如 videos 套件刪光了唯一的 fixture 影片），就用 fixture
+# 重新匯入一次，讓依賴影片的套件（tags）不受套件執行順序影響。
+ensure_video() {
+    local token="$1" video_id
+
+    video_id=$(curl -s "${API_BASE}/api/videos?page_size=1" \
+        -H "Authorization: Bearer ${token}" | jq -r '.data[0].id // empty')
+    if [ -n "$video_id" ]; then
+        echo "$video_id"
         return 0
     fi
 
-    run_import "$token" "$source_id" >/dev/null
+    if ! import_fixture_source "$token"; then
+        echo ""
+        return 0
+    fi
     curl -s "${API_BASE}/api/videos?page_size=1" \
         -H "Authorization: Bearer ${token}" | jq -r '.data[0].id // empty'
 }

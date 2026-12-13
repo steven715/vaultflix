@@ -134,7 +134,8 @@ services:
         condition: service_healthy
     volumes:
       - ./scripts:/scripts
-    entrypoint: sh -c "apk add --no-cache curl jq bash && bash /scripts/test_all.sh"
+    # ffmpeg: test_hls_transcode.sh probes and decodes the transcoded segments.
+    entrypoint: sh -c "apk add --no-cache curl jq bash ffmpeg && bash /scripts/test_all.sh"
 
 volumes:
   postgres_data:
