@@ -129,6 +129,11 @@ tasks:
   up:
     desc: "Build and (re)start the stack — run again after code changes"
     preconditions:
+      - sh: docker info >/dev/null 2>&1
+        msg: |
+          Cannot reach the Docker daemon. On Windows + WSL check that Docker
+          Desktop is running and Settings > Resources > WSL integration is on
+          for this distro, then run `task up` again.
       - sh: test -f docker-compose.media.yml
         msg: |
           docker-compose.media.yml not found. It holds this machine's video disk
@@ -139,6 +144,22 @@ tasks:
       GIT_SHA: "{{.GIT_SHA}}"
     cmds:
       - "{{.COMPOSE}} up -d --build"
+      - task: check-media-mounts
+
+  check-media-mounts:
+    internal: true
+    desc: "Recreate api/nginx once if their video mounts came up empty"
+    silent: true
+    cmds:
+      - |
+        if ! bash scripts/check-media-mounts.sh $({{.COMPOSE}} ps -q vaultflix-api vaultflix-nginx); then
+          echo "Video mounts above are empty inside the containers (usually Docker Desktop started before WSL mounted the drives). Recreating api and nginx..." >&2
+          {{.COMPOSE}} up -d --force-recreate vaultflix-api vaultflix-nginx
+          if ! bash scripts/check-media-mounts.sh $({{.COMPOSE}} ps -q vaultflix-api vaultflix-nginx); then
+            echo "Still empty. Check the disks are visible in WSL (e.g. ls /mnt/d) and that the folders in docker-compose.media.yml are not empty, then run task up again." >&2
+            exit 1
+          fi
+        fi
 
   down:
     desc: "Stop the stack"

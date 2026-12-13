@@ -87,6 +87,8 @@ services:
     # docker-compose.test.yml; `npm run dev` proxies via nginx (:3000) instead.
     environment:
       VIDEO_XACCEL_PREFIX: /internal-video/
+      # Release mode drops Gin's route dump and debug warnings from the logs.
+      GIN_MODE: release
     env_file:
       - .env
     ports:

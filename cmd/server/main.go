@@ -206,7 +206,10 @@ func main() {
 	initDefaultAdmin(context.Background(), userRepo, authService, cfg)
 
 	// Setup Gin router
-	r := gin.Default()
+	// gin.Default() minus /health in the access log: the container healthcheck
+	// polls it every 5s and would bury real requests.
+	r := gin.New()
+	r.Use(gin.LoggerWithConfig(gin.LoggerConfig{SkipPaths: []string{"/health"}}), gin.Recovery())
 
 	// Public routes
 	r.GET("/health", func(c *gin.Context) {
