@@ -21,8 +21,8 @@ var ErrStreamPreparing = errors.New("stream is preparing")
 // 不再重探；remux 串流在那之前無法播放。
 var ErrKeyframeIndexFailed = errors.New("keyframe index probe failed")
 
-// ErrNotRemux 表示 Video 的 Play Mode 不是 remux，不經 HLS 播放。
-var ErrNotRemux = errors.New("video play mode is not remux")
+// ErrNotHLS 表示 Video 的 Play Mode 是 direct，直接串流原檔，不經 HLS 播放。
+var ErrNotHLS = errors.New("video plays directly, not over hls")
 
 // ErrMediaSourceDisabled 表示 Video 所屬的 Media Source 已停用，不可讀取其檔案。
 var ErrMediaSourceDisabled = errors.New("media source is disabled")

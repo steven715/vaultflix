@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -167,17 +168,23 @@ func main() {
 	// Inject user-interaction services into video service for enriching detail responses
 	videoService.SetUserServices(favoriteService, historyService)
 
-	segmentGen := streaming.NewFFmpegSegmentGenerator()
-	segmentCache, err := streaming.NewSegmentCache(segmentGen, cfg.TranscodeCacheDir, 60*time.Second, cfg.TranscodeCacheMaxBytes)
-	if err != nil {
-		slog.Error("failed to init segment cache", "error", err)
+	// Each HLS Play Mode has its own Segment cache under the cache dir. Clear the
+	// whole dir first: a cache only clears its own subdir, so anything else left
+	// there (such as the per-video dirs of the old single-cache layout) would
+	// never be cleaned up.
+	if err := clearDir(cfg.TranscodeCacheDir); err != nil {
+		slog.Error("failed to clear segment cache dir", "dir", cfg.TranscodeCacheDir, "error", err)
 		os.Exit(1)
 	}
-	segmentCache.StartSweeper(ctx)
+	remuxCache := newSegmentCache(streaming.NewFFmpegSegmentGenerator(), filepath.Join(cfg.TranscodeCacheDir, "remux"), cfg.TranscodeCacheMaxBytes/2)
+	remuxCache.StartSweeper(ctx)
+	transcodeGen := streaming.NewLimitedGenerator(streaming.NewFFmpegTranscodeGenerator(), cfg.TranscodeMaxConcurrent)
+	transcodeCache := newSegmentCache(transcodeGen, filepath.Join(cfg.TranscodeCacheDir, "transcode"), cfg.TranscodeCacheMaxBytes/2)
+	transcodeCache.StartSweeper(ctx)
 
 	keyframeIndexRepo := repository.NewKeyframeIndexRepository(pool)
 	keyframeService := service.NewKeyframeService(keyframeIndexRepo)
-	hlsService := service.NewHLSService(videoService, keyframeService, segmentCache)
+	hlsService := service.NewHLSService(videoService, keyframeService, service.HLSSegmentStores{Remux: remuxCache, Transcode: transcodeCache})
 	hlsHandler := handler.NewHLSHandler(hlsService)
 
 	// Import and Backfill Jobs share the Media Lane (ADR-0014). Enrichment Jobs

@@ -11,10 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// hlsStreamer serves a remux Video as VOD HLS (implemented by
+// hlsStreamer serves a remux or transcode Video as VOD HLS (implemented by
 // *service.HLSService).
 type hlsStreamer interface {
-	// Manifest returns ErrNotRemux, ErrStreamPreparing or a
+	// Manifest returns ErrNotHLS, ErrStreamPreparing or a
 	// VideoService.ResolvePlayback error (all wrapped) on failure.
 	Manifest(ctx context.Context, videoID string) ([]byte, error)
 	// Segment additionally returns ErrInvalidInput for a malformed HLS Segment

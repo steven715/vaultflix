@@ -153,7 +153,7 @@ func TestTriggerProbe_DedupesConcurrentTriggers(t *testing.T) {
 	}
 }
 
-func TestEnsureIndex_OnlyRemuxVideosGetAnIndex(t *testing.T) {
+func TestEnsureIndex_OnlyHLSVideosGetAnIndex(t *testing.T) {
 	tests := []struct {
 		name      string
 		video     model.Video
@@ -161,7 +161,7 @@ func TestEnsureIndex_OnlyRemuxVideosGetAnIndex(t *testing.T) {
 	}{
 		{"remux", model.Video{ID: "v1", OriginalFilename: "a.mkv", VideoCodec: "h264", AudioCodec: "aac"}, true},
 		{"direct", model.Video{ID: "v1", OriginalFilename: "a.mp4", VideoCodec: "h264", AudioCodec: "aac"}, false},
-		{"transcode", model.Video{ID: "v1", OriginalFilename: "a.wmv", VideoCodec: "wmv3", AudioCodec: "wmav2"}, false},
+		{"transcode", model.Video{ID: "v1", OriginalFilename: "a.wmv", VideoCodec: "wmv3", AudioCodec: "wmav2"}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

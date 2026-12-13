@@ -15,7 +15,7 @@ type keyframeVideoRepo interface {
 }
 
 // KeyframeBackfill is the Keyframe Index kind of Backfill: it probes every
-// remux Video that has no Keyframe Index yet. BackfillRunner drives it.
+// HLS Video (remux or transcode) that has no Keyframe Index yet. BackfillRunner drives it.
 type KeyframeBackfill struct {
 	keyframes keyframeIndexer
 	videoRepo keyframeVideoRepo
@@ -27,20 +27,20 @@ func NewKeyframeBackfill(keyframes keyframeIndexer, videoRepo keyframeVideoRepo,
 	return &KeyframeBackfill{keyframes: keyframes, videoRepo: videoRepo, files: files}
 }
 
-// List returns the remux Videos without a Keyframe Index; other Play Modes
-// never use one, so they are not part of the job at all.
+// List returns the HLS Videos (remux or transcode) without a Keyframe Index;
+// direct Videos never use one, so they are not part of the job at all.
 func (b *KeyframeBackfill) List(ctx context.Context) ([]model.Video, error) {
 	candidates, err := b.videoRepo.ListKeyframeCandidates(ctx, 10000)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list keyframe candidates: %w", err)
 	}
-	remux := make([]model.Video, 0, len(candidates))
+	hls := make([]model.Video, 0, len(candidates))
 	for _, v := range candidates {
 		if usesKeyframeIndex(&v) {
-			remux = append(remux, v)
+			hls = append(hls, v)
 		}
 	}
-	return remux, nil
+	return hls, nil
 }
 
 // ProcessOne probes v and stores its Keyframe Index. Returns
