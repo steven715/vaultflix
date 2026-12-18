@@ -6,7 +6,6 @@ type Video struct {
 	ID               string     `json:"id"`
 	Title            string     `json:"title"`
 	Description      string     `json:"description"`
-	MinIOObjectKey   string     `json:"minio_object_key"`
 	ThumbnailKey     string     `json:"thumbnail_key"`
 	PreviewKey       string     `json:"preview_key"`
 	DurationSeconds  int        `json:"duration_seconds"`

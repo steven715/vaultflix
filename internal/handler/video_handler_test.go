@@ -135,10 +135,9 @@ func TestListVideos_RandomSortAccepted(t *testing.T) {
 
 func TestGetVideo_Success(t *testing.T) {
 	video := &model.Video{
-		ID:             "vid-1",
-		Title:          "Test Video",
-		MinIOObjectKey: "videos/vid-1/test.mp4",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
+		ID:           "vid-1",
+		Title:        "Test Video",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
 	}
 	videoRepo := &mock.VideoRepository{
 		GetByIDFunc: func(ctx context.Context, id string) (*model.Video, error) {
@@ -151,9 +150,6 @@ func TestGetVideo_Success(t *testing.T) {
 		},
 	}
 	minioSvc := &mock.MinIOClient{
-		GeneratePresignedURLFunc: func(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-			return "https://minio/stream", nil
-		},
 		GenerateThumbnailPresignedURLFunc: func(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
 			return "https://minio/thumb", nil
 		},
@@ -218,9 +214,8 @@ func TestGetVideo_NotFound(t *testing.T) {
 
 func TestDeleteVideo_Success(t *testing.T) {
 	video := &model.Video{
-		ID:             "vid-1",
-		MinIOObjectKey: "videos/vid-1/test.mp4",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
+		ID:           "vid-1",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
 	}
 	videoRepo := &mock.VideoRepository{
 		GetByIDFunc: func(ctx context.Context, id string) (*model.Video, error) {
@@ -232,9 +227,6 @@ func TestDeleteVideo_Success(t *testing.T) {
 	}
 	tagRepo := &mock.TagRepository{}
 	minioSvc := &mock.MinIOClient{
-		DeleteVideoFunc: func(ctx context.Context, objectKey string) error {
-			return nil
-		},
 		DeleteThumbnailFunc: func(ctx context.Context, objectKey string) error {
 			return nil
 		},
@@ -467,17 +459,7 @@ func TestStreamVideo(t *testing.T) {
 			expectedStatus: http.StatusForbidden,
 		},
 		{
-			name:    "legacy mode - redirect to presigned URL",
-			videoID: "vid-legacy",
-			video: &model.Video{
-				ID:             "vid-legacy",
-				MinIOObjectKey: "videos/vid-legacy/test.mp4",
-				MimeType:       "video/mp4",
-			},
-			expectedStatus: http.StatusTemporaryRedirect,
-		},
-		{
-			name:    "source_id is nil and no minio key",
+			name:    "video has no media source",
 			videoID: "vid-broken",
 			video: &model.Video{
 				ID:       "vid-broken",
@@ -506,9 +488,6 @@ func TestStreamVideo(t *testing.T) {
 				},
 			}
 			minioSvc := &mock.MinIOClient{
-				GeneratePresignedURLFunc: func(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-					return "https://minio/legacy-stream", nil
-				},
 				GenerateThumbnailPresignedURLFunc: func(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
 					t.Error("stream presigned a Thumbnail")
 					return "", nil

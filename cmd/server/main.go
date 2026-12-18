@@ -75,17 +75,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	exists, err := minioClient.BucketExists(context.Background(), cfg.MinIOVideoBucket)
-	if err != nil {
-		slog.Error("failed to connect to minio", "error", err)
-		os.Exit(1)
-	}
-	if exists {
-		slog.Info("minio connected, bucket exists", "bucket", cfg.MinIOVideoBucket)
-	} else {
-		slog.Warn("minio connected, bucket not found", "bucket", cfg.MinIOVideoBucket)
-	}
-
 	for _, bucket := range []string{cfg.MinIOThumbnailBucket, cfg.MinIOPreviewBucket} {
 		ok, err := minioClient.BucketExists(context.Background(), bucket)
 		if err != nil {
@@ -135,7 +124,7 @@ func main() {
 	analyticsRepo := repository.NewAnalyticsRepository(pool)
 	playbackTelemetryRepo := repository.NewPlaybackTelemetryRepository(pool)
 
-	minioService := service.NewMinIOService(minioClient, presignClient, cfg.MinIOVideoBucket, cfg.MinIOThumbnailBucket, cfg.MinIOPreviewBucket, service.NewInMemoryURLCache())
+	minioService := service.NewMinIOService(minioClient, presignClient, cfg.MinIOThumbnailBucket, cfg.MinIOPreviewBucket, service.NewInMemoryURLCache())
 	authService := service.NewAuthService(userRepo, cfg.JWTSecret, cfg.JWTExpiryHours, cfg.StreamTokenExpiryMinutes)
 	userService := service.NewUserService(userRepo)
 	mediaProcessor := service.NewMediaProcessor(service.NewFFmpegTool(), minioService)

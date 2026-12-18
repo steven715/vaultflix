@@ -13,7 +13,7 @@ import VideoManagePage from './VideoManagePage'
 vi.mock('../../api/videos', () => ({
   listVideos: vi.fn(() => Promise.resolve({
     data: [
-      { id: 'v1', title: '片A', description: '', thumbnail_url: undefined, duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'a.mp4', tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '' },
+      { id: 'v1', title: '片A', description: '', thumbnail_url: undefined, duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'a.mp4', tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '' },
     ], total: 1, page: 1, page_size: 20,
   })),
 }))
@@ -92,7 +92,7 @@ describe('VideoManagePage (library)', () => {
     vi.mocked(startBackfill).mockResolvedValue({ job_id: 'b1', kind: 'keyframe' })
     // Page 2 exists: 21 Videos, 20 per page.
     vi.mocked(listVideos).mockResolvedValue({
-      data: [{ id: 'v1', title: '片A', description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'a.mp4', tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '' }],
+      data: [{ id: 'v1', title: '片A', description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'a.mp4', tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '' }],
       total: 21, page: 2, page_size: 20,
     } as never)
     const ws = wsHarness()
@@ -151,7 +151,7 @@ describe('VideoManagePage (library)', () => {
   it('goes back to page 1 when sorting by a column', async () => {
     // Page 3 exists: 61 Videos, 20 per page.
     vi.mocked(listVideos).mockResolvedValue({
-      data: [{ id: 'v1', title: '片A', description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'a.mp4', tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '' }],
+      data: [{ id: 'v1', title: '片A', description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'a.mp4', tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '' }],
       total: 61, page: 3, page_size: 20,
     } as never)
     renderWithRouter(<VideoManagePage />, { route: '/admin/library?page=3' })
@@ -168,7 +168,7 @@ describe('VideoManagePage (library)', () => {
   async function selectTwo() {
     const row = (id: string, title: string) => ({
       id, title, description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: `${id}.mp4`,
-      tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
+      tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
     })
     vi.mocked(listVideos).mockResolvedValue({ data: [row('v1', '片A'), row('v2', '片B')], total: 2, page: 1, page_size: 20 } as never)
     renderWithRouter(<VideoManagePage />, { route: '/admin/library' })
@@ -224,7 +224,7 @@ describe('VideoManagePage (library)', () => {
   it('moves to the new last page when a delete empties the current one', async () => {
     const only = {
       id: 'v21', title: '第21部', description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: 'v21.mp4',
-      tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
+      tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
     }
     vi.mocked(listVideos).mockResolvedValueOnce({ data: [only], total: 21, page: 2, page_size: 20 } as never)
     vi.mocked(deleteVideo).mockResolvedValue(undefined)
@@ -242,7 +242,7 @@ describe('VideoManagePage (library)', () => {
   it('keeps a later page of a new query while its total is still loading', async () => {
     const one = (id: string) => ({
       id, title: id, description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: `${id}.mp4`,
-      tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
+      tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
     })
     let resolveB!: (v: unknown) => void
     vi.mocked(listVideos)

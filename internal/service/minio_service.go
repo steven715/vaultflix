@@ -20,21 +20,18 @@ const (
 )
 
 // MinIOClient defines the contract for object storage operations.
-// GeneratePresignedURL, GenerateThumbnailPresignedURL and GeneratePreviewPresignedURL
+// GenerateThumbnailPresignedURL and GeneratePreviewPresignedURL
 // use defaultPresignedExpiry when expiry is 0.
 // Delete methods return nil if the object does not exist in MinIO (idempotent).
 type MinIOClient interface {
-	UploadVideo(ctx context.Context, objectKey, filePath string) error
 	UploadThumbnail(ctx context.Context, objectKey, filePath string) error
 	UploadPreview(ctx context.Context, objectKey, filePath string) error
 	UploadCover(ctx context.Context, objectKey, filePath string) error
 	UploadActressAvatar(ctx context.Context, objectKey, filePath string) error
-	GeneratePresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 	GenerateThumbnailPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 	GeneratePreviewPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 	GenerateCoverPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 	GenerateActressAvatarPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
-	DeleteVideo(ctx context.Context, objectKey string) error
 	DeleteThumbnail(ctx context.Context, objectKey string) error
 	DeletePreview(ctx context.Context, objectKey string) error
 }
@@ -42,7 +39,6 @@ type MinIOClient interface {
 type minIOService struct {
 	client          *minio.Client
 	presignClient   *minio.Client
-	videoBucket     string
 	thumbnailBucket string
 	previewBucket   string
 	urlCache        URLCache
@@ -52,38 +48,17 @@ type minIOService struct {
 // for generating presigned URLs (e.g. when the public endpoint differs from the
 // internal endpoint). Otherwise, client is used for everything. urlCache must
 // be non-nil; pass NewInMemoryURLCache() for the default.
-func NewMinIOService(client, presignClient *minio.Client, videoBucket, thumbnailBucket, previewBucket string, urlCache URLCache) MinIOClient {
+func NewMinIOService(client, presignClient *minio.Client, thumbnailBucket, previewBucket string, urlCache URLCache) MinIOClient {
 	if presignClient == nil {
 		presignClient = client
 	}
 	return &minIOService{
 		client:          client,
 		presignClient:   presignClient,
-		videoBucket:     videoBucket,
 		thumbnailBucket: thumbnailBucket,
 		previewBucket:   previewBucket,
 		urlCache:        urlCache,
 	}
-}
-
-func (s *minIOService) UploadVideo(ctx context.Context, objectKey, filePath string) error {
-	file, err := os.Open(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to open video file %s: %w", filePath, err)
-	}
-	defer file.Close()
-
-	stat, err := file.Stat()
-	if err != nil {
-		return fmt.Errorf("failed to stat video file %s: %w", filePath, err)
-	}
-
-	_, err = s.client.PutObject(ctx, s.videoBucket, objectKey, file, stat.Size(), minio.PutObjectOptions{})
-	if err != nil {
-		return fmt.Errorf("failed to upload video to minio %s: %w", objectKey, err)
-	}
-
-	return nil
 }
 
 func (s *minIOService) UploadThumbnail(ctx context.Context, objectKey, filePath string) error {
@@ -106,19 +81,6 @@ func (s *minIOService) UploadThumbnail(ctx context.Context, objectKey, filePath 
 	}
 
 	return nil
-}
-
-func (s *minIOService) GeneratePresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
-	if expiry == 0 {
-		expiry = defaultPresignedExpiry
-	}
-
-	presignedURL, err := s.presignClient.PresignedGetObject(ctx, s.videoBucket, objectKey, expiry, url.Values{})
-	if err != nil {
-		return "", fmt.Errorf("failed to generate presigned url for %s: %w", objectKey, err)
-	}
-
-	return toRelativeMinIOURL(presignedURL), nil
 }
 
 func (s *minIOService) GenerateThumbnailPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error) {
@@ -232,10 +194,6 @@ func (s *minIOService) deleteObject(ctx context.Context, bucket, objectKey strin
 	}
 
 	return nil
-}
-
-func (s *minIOService) DeleteVideo(ctx context.Context, objectKey string) error {
-	return s.deleteObject(ctx, s.videoBucket, objectKey)
 }
 
 func (s *minIOService) DeleteThumbnail(ctx context.Context, objectKey string) error {

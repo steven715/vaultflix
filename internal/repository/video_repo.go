@@ -71,10 +71,10 @@ func sortColumn(sortBy model.VideoSort) string {
 }
 
 const queryCreateVideo = `
-    INSERT INTO videos (id, title, description, minio_object_key, thumbnail_key, preview_key,
+    INSERT INTO videos (id, title, description, thumbnail_key, preview_key,
                         duration_seconds, resolution, file_size_bytes, mime_type, video_codec, audio_codec,
                         original_filename, source_id, file_path, code, enrichment_status)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     RETURNING created_at, updated_at
 `
 
@@ -123,7 +123,7 @@ func NewVideoRepository(pool *pgxpool.Pool) VideoRepository {
 
 func (r *videoRepository) Create(ctx context.Context, video *model.Video) error {
 	err := r.pool.QueryRow(ctx, queryCreateVideo,
-		video.ID, video.Title, video.Description, video.MinIOObjectKey, video.ThumbnailKey, video.PreviewKey,
+		video.ID, video.Title, video.Description, video.ThumbnailKey, video.PreviewKey,
 		video.DurationSeconds, video.Resolution, video.FileSizeBytes, video.MimeType, video.VideoCodec, video.AudioCodec,
 		video.OriginalFilename, video.SourceID, video.FilePath, video.Code, video.EnrichmentStatus,
 	).Scan(&video.CreatedAt, &video.UpdatedAt)

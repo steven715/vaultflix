@@ -14,7 +14,7 @@ vi.mock('../contexts/AuthContext', () => ({
 
 const video = (id: string, title: string) => ({
   id, title, description: '', duration_seconds: 600, file_size_bytes: 1024, resolution: '1080p', original_filename: `${id}.mp4`,
-  tags: [], minio_object_key: '', thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
+  tags: [], thumbnail_key: '', preview_key: '', mime_type: '', created_at: '2026-01-01T00:00:00Z', updated_at: '',
 })
 
 describe('BrowsePage', () => {

@@ -13,7 +13,7 @@ import (
 // method produced it. Adding a column means editing this list and scanVideo
 // together; TestVideoRepository_GetByID_ReadsEveryColumn fails otherwise.
 // Every expression is aliased so the list also works inside a subquery.
-const videoColumns = `v.id, v.title, v.description, v.minio_object_key, v.thumbnail_key, v.preview_key,
+const videoColumns = `v.id, v.title, v.description, v.thumbnail_key, v.preview_key,
     v.duration_seconds, v.resolution, v.file_size_bytes, v.mime_type,
     COALESCE(v.video_codec, '') AS video_codec, COALESCE(v.audio_codec, '') AS audio_codec,
     v.original_filename, v.created_at, v.updated_at, v.source_id, v.file_path,
@@ -26,7 +26,7 @@ const videoColumns = `v.id, v.title, v.description, v.minio_object_key, v.thumbn
 func scanVideo(row pgx.Row) (model.Video, error) {
 	var v model.Video
 	err := row.Scan(
-		&v.ID, &v.Title, &v.Description, &v.MinIOObjectKey, &v.ThumbnailKey, &v.PreviewKey,
+		&v.ID, &v.Title, &v.Description, &v.ThumbnailKey, &v.PreviewKey,
 		&v.DurationSeconds, &v.Resolution, &v.FileSizeBytes, &v.MimeType,
 		&v.VideoCodec, &v.AudioCodec,
 		&v.OriginalFilename, &v.CreatedAt, &v.UpdatedAt, &v.SourceID, &v.FilePath,

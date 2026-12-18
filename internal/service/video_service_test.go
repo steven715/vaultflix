@@ -12,10 +12,9 @@ import (
 
 func TestVideoService_GetByID_Success(t *testing.T) {
 	video := &model.Video{
-		ID:             "vid-1",
-		Title:          "Test Video",
-		MinIOObjectKey: "videos/vid-1/test.mp4",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
+		ID:           "vid-1",
+		Title:        "Test Video",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
 	}
 	tags := []model.Tag{
 		{ID: 1, Name: "action", Category: "genre"},
@@ -194,9 +193,8 @@ func TestVideoService_List_EmptyResult(t *testing.T) {
 
 func TestVideoService_Delete_MinIOFailure(t *testing.T) {
 	video := &model.Video{
-		ID:             "vid-1",
-		MinIOObjectKey: "videos/vid-1/test.mp4",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
+		ID:           "vid-1",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
 	}
 
 	dbDeleted := false
@@ -211,9 +209,6 @@ func TestVideoService_Delete_MinIOFailure(t *testing.T) {
 	}
 	tagRepo := &mock.TagRepository{}
 	minioSvc := &mock.MinIOClient{
-		DeleteVideoFunc: func(ctx context.Context, objectKey string) error {
-			return errors.New("minio connection refused")
-		},
 		DeleteThumbnailFunc: func(ctx context.Context, objectKey string) error {
 			return errors.New("minio connection refused")
 		},
@@ -286,10 +281,9 @@ func TestVideoService_Update_NotFound(t *testing.T) {
 
 func TestVideoService_Delete_RemovesPreview(t *testing.T) {
 	video := &model.Video{
-		ID:             "vid-1",
-		MinIOObjectKey: "videos/vid-1/test.mp4",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
-		PreviewKey:     "previews/vid-1.mp4",
+		ID:           "vid-1",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
+		PreviewKey:   "previews/vid-1.mp4",
 	}
 
 	deletePreviewCalled := false
@@ -303,7 +297,6 @@ func TestVideoService_Delete_RemovesPreview(t *testing.T) {
 	}
 	tagRepo := &mock.TagRepository{}
 	minioSvc := &mock.MinIOClient{
-		DeleteVideoFunc:     func(ctx context.Context, objectKey string) error { return nil },
 		DeleteThumbnailFunc: func(ctx context.Context, objectKey string) error { return nil },
 		DeletePreviewFunc: func(ctx context.Context, objectKey string) error {
 			deletePreviewCalled = true
@@ -371,12 +364,11 @@ func TestVideoService_GetByID_LocalPathMode(t *testing.T) {
 	sourceID := "src-1"
 	filePath := "movies/test.mp4"
 	video := &model.Video{
-		ID:             "vid-1",
-		Title:          "Test Video",
-		MinIOObjectKey: "",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
-		SourceID:       &sourceID,
-		FilePath:       &filePath,
+		ID:           "vid-1",
+		Title:        "Test Video",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
+		SourceID:     &sourceID,
+		FilePath:     &filePath,
 	}
 
 	videoRepo := &mock.VideoRepository{
@@ -473,15 +465,13 @@ func TestVideoService_Delete_LocalPathMode(t *testing.T) {
 	sourceID := "src-1"
 	filePath := "movies/test.mp4"
 	video := &model.Video{
-		ID:             "vid-1",
-		MinIOObjectKey: "",
-		ThumbnailKey:   "thumbnails/vid-1.jpg",
-		SourceID:       &sourceID,
-		FilePath:       &filePath,
+		ID:           "vid-1",
+		ThumbnailKey: "thumbnails/vid-1.jpg",
+		SourceID:     &sourceID,
+		FilePath:     &filePath,
 	}
 
 	dbDeleted := false
-	deleteVideoCalled := false
 	deleteThumbnailCalled := false
 
 	videoRepo := &mock.VideoRepository{
@@ -495,10 +485,6 @@ func TestVideoService_Delete_LocalPathMode(t *testing.T) {
 	}
 	tagRepo := &mock.TagRepository{}
 	minioSvc := &mock.MinIOClient{
-		DeleteVideoFunc: func(ctx context.Context, objectKey string) error {
-			deleteVideoCalled = true
-			return nil
-		},
 		DeleteThumbnailFunc: func(ctx context.Context, objectKey string) error {
 			deleteThumbnailCalled = true
 			return nil
@@ -513,9 +499,6 @@ func TestVideoService_Delete_LocalPathMode(t *testing.T) {
 
 	if !dbDeleted {
 		t.Error("expected DB record to be deleted")
-	}
-	if deleteVideoCalled {
-		t.Error("expected MinIO DeleteVideo NOT to be called for local path video")
 	}
 	if !deleteThumbnailCalled {
 		t.Error("expected MinIO DeleteThumbnail to be called")

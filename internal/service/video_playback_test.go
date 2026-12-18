@@ -35,19 +35,6 @@ func TestResolvePlayback_ReturnsPathAndPlayMode(t *testing.T) {
 	}
 }
 
-func TestResolvePlayback_LegacyVideoGivesItsObjectKey(t *testing.T) {
-	v := &model.Video{ID: "v1", OriginalFilename: "a.mp4", MinIOObjectKey: "videos/v1/a.mp4", MimeType: "video/mp4"}
-	svc := NewVideoService(playbackVideoRepo(v), mock.ResolveUnder("/mnt/host/D"), &mock.TagRepository{}, &mock.MinIOClient{})
-
-	src, err := svc.ResolvePlayback(context.Background(), "v1")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if src.Path != "" || src.LegacyObjectKey != "videos/v1/a.mp4" || src.MimeType != "video/mp4" {
-		t.Errorf("source = %+v, want the legacy object key and no path", *src)
-	}
-}
-
 func TestResolvePlayback_VideoMissing(t *testing.T) {
 	svc := NewVideoService(playbackVideoRepo(nil), mock.ResolveUnder("/mnt/host/D"), &mock.TagRepository{}, &mock.MinIOClient{})
 	if _, err := svc.ResolvePlayback(context.Background(), "v1"); !errors.Is(err, model.ErrNotFound) {
@@ -62,7 +49,7 @@ func TestResolvePlayback_IntegrityProblemsAreNotNotFound(t *testing.T) {
 		video *model.Video
 		files mediaFileResolver
 	}{
-		{"neither a Media Source nor a MinIO object", &model.Video{ID: "v1", OriginalFilename: "a.mkv"}, mock.ResolveUnder("/mnt/host/D")},
+		{"no Media Source", &model.Video{ID: "v1", OriginalFilename: "a.mkv"}, mock.ResolveUnder("/mnt/host/D")},
 		{"its Media Source row is gone", &model.Video{ID: "v1", OriginalFilename: "a.mkv", SourceID: strPtr("s1"), FilePath: strPtr("a.mkv")},
 			mock.ResolveFailing(model.ErrNotFound)},
 	}

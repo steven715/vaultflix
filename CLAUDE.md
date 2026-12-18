@@ -6,7 +6,7 @@ Vaultflix 是 Go + React 的個人影片管理與串流平台。影片保留在�
 
 **場景前提（架構決策以此規模為準）**：Jellyfin 式個人媒體伺服器 —— 單一使用者為主、同時串流數個位數、區網優先、偶爾 ngrok 對外分享。不做 YouTube 式規模；串流走即時處理（保留原檔，播放時 remux/transcode）。見 `docs/adr/0009`、`docs/streaming.md`。
 
-**領域用語以 [`GLOSSARY.md`](GLOSSARY.md) 為準。** 識別字、文件、commit、PR、測試名稱用主詞條，不用 `_Avoid_` 列的別名（尚未改名的舊識別字如 `Actress`、`MinIOObjectKey` 例外，見 ROADMAP「程式碼對齊術語表」）。
+**領域用語以 [`GLOSSARY.md`](GLOSSARY.md) 為準。** 識別字、文件、commit、PR、測試名稱用主詞條，不用 `_Avoid_` 列的別名（尚未改名的舊識別字如 `Actress` 例外，見 ROADMAP「程式碼對齊術語表」）。
 
 版本：Go 1.25、PostgreSQL 16、React 19 + TypeScript、Docker Compose V2（v2.24+）。
 

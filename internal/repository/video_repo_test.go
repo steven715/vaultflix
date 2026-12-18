@@ -32,7 +32,7 @@ func seedFullVideo(t *testing.T, repo VideoRepository, sources MediaSourceReposi
 	filePath := "dir/" + tag + ".mkv"
 	v := &model.Video{
 		ID: uuid.NewString(), Title: "vfrowtest" + tag, Description: "desc",
-		MinIOObjectKey: "legacy/" + tag, ThumbnailKey: "thumbnails/" + tag + ".jpg", PreviewKey: "previews/" + tag + ".mp4",
+		ThumbnailKey: "thumbnails/" + tag + ".jpg", PreviewKey: "previews/" + tag + ".mp4",
 		DurationSeconds: 120, Resolution: "1920x1080", FileSizeBytes: 1234, MimeType: "video/x-matroska",
 		VideoCodec: "h264", AudioCodec: "aac", OriginalFilename: tag + ".mkv",
 		SourceID: &source.ID, FilePath: &filePath, Code: "ABC-123", EnrichmentStatus: "pending",
