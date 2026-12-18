@@ -13,7 +13,6 @@ vi.mock('../../api/videos', () => ({
           thumbnail_url: undefined,
           tags: [],
           description: '',
-          minio_object_key: '',
           thumbnail_key: '',
           preview_key: '',
           resolution: '',

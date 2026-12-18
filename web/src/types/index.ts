@@ -2,7 +2,6 @@ export interface Video {
   id: string
   title: string
   description: string
-  minio_object_key: string
   thumbnail_key: string
   preview_key: string
   duration_seconds: number

@@ -146,16 +146,6 @@ func (h *VideoHandler) Stream(c *gin.Context) {
 		return
 	}
 
-	// Legacy mode: video stored in MinIO
-	if src.IsLegacy() {
-		presignedURL, err := h.videoService.GetPresignedURL(ctx, src.LegacyObjectKey)
-		if err != nil {
-			writeError(c, err, "generate stream url", "video_id", videoID)
-			return
-		}
-		c.Redirect(http.StatusTemporaryRedirect, presignedURL)
-		return
-	}
 	cleanPath := src.Path
 
 	// Offload mode: hand the byte path to nginx via X-Accel-Redirect so video

@@ -53,7 +53,7 @@
 - [ ] **移除 Suggestion 的舊 key 相容讀取** — `stagedKey`（`enrichment_accept_reject.go`）仍會把舊 Suggestion 的 `cover_url`／`avatar_url` 中以 `covers/`／`actresses/` 開頭的值當成 key（`cover_key`／`avatar_key` 欄位出現前 staged 的列）。**觸發條件**：`metadata_suggestions` 已無 2026-10-10 以前 staged 的待審列。
 - [ ] **刻意清除 Cover / Avatar** — 接受 Suggestion 時空的 key 一律代表「保留既有圖片」，目前沒有清除圖片的途徑。**觸發條件**：前端 Enrichment UI 需要「移除這張圖」的操作。
 
-- [ ] **孤兒檔案清理排程 / MinIO 刪除失敗追蹤** — 影片刪除時 MinIO 刪除為 best-effort（`internal/service/video_service.go` 三個刪除失敗只 log、仍回 nil），孤兒物件會靜默累積。需定期比對 MinIO 與 DB 清理不一致物件。**觸發條件**：實際觀察到孤兒物件累積，或 MinIO 刪除失敗重複發生。
+- [ ] **孤兒檔案清理排程 / MinIO 刪除失敗追蹤** — 影片刪除時 MinIO 刪除為 best-effort（`internal/service/video_service.go` Thumbnail、Preview 等刪除失敗只 log、仍回 nil），孤兒物件會靜默累積。需定期比對 MinIO 與 DB 清理不一致物件。**觸發條件**：實際觀察到孤兒物件累積，或 MinIO 刪除失敗重複發生。
 
 ---
 
@@ -69,10 +69,6 @@
   - **重要性**：開發速度
   - **原觸發條件**（任一滿足即啟動）：Admin 頁面 ≥ 5 頁 ✅／發生第 2 次因共用元件改動導致另一端非預期 side effect／Admin 需要獨立的認證流程或部署節奏
   - **下一步**：先做前置步驟 lazy loading code splitting（`web/src` 目前沒有任何 `lazy(`，成本低，立即減少 client bundle），再評估是否真的拆 repo
-
-- [ ] **移除舊的 MinIO 影片儲存路徑** — 影片早已改存本機磁碟（Media Source + `file_path`），但 `videos.minio_object_key`、`PlaybackSource.LegacyObjectKey`、刪除影片時的 MinIO 刪除、`MINIO_VIDEO_BUCKET` 仍留在程式碼裡。2026-12-13 核實：498 部影片的 `minio_object_key` 全是空字串，`vaultflix-videos` bucket 0 個物件，全是走不到的死路徑。
-  - **重要性**：開發速度（每次碰影片程式碼都要先釐清這個欄位存什麼）
-  - **追蹤**：#100
 
 ---
 

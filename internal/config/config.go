@@ -22,7 +22,6 @@ type Config struct {
 	MinIOAccessKey       string
 	MinIOSecretKey       string
 	MinIOUseSSL          bool
-	MinIOVideoBucket     string
 	MinIOThumbnailBucket string
 	MinIOPreviewBucket   string
 
@@ -95,7 +94,6 @@ func Load() (*Config, error) {
 		MinIOAccessKey:       getEnv("MINIO_ACCESS_KEY", "minioadmin"),
 		MinIOSecretKey:       os.Getenv("MINIO_SECRET_KEY"),
 		MinIOUseSSL:          getEnvBool("MINIO_USE_SSL", false),
-		MinIOVideoBucket:     getEnv("MINIO_VIDEO_BUCKET", "vaultflix-videos"),
 		MinIOThumbnailBucket: getEnv("MINIO_THUMBNAIL_BUCKET", "vaultflix-thumbnails"),
 		MinIOPreviewBucket:   getEnv("MINIO_PREVIEW_BUCKET", "vaultflix-previews"),
 

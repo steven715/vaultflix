@@ -138,7 +138,7 @@ with no video mounts at all) and fails with a clear message if you skipped step 
 
 This automatically:
 - Starts PostgreSQL and MinIO
-- Creates MinIO buckets (`vaultflix-videos`, `vaultflix-thumbnails`)
+- Creates MinIO buckets (`vaultflix-thumbnails`, `vaultflix-previews`)
 - Runs database migrations
 - Builds the dev API image (golang toolchain + ffmpeg baked into a layer) and starts the Go API server
 - Builds and starts the React frontend via Nginx
@@ -175,7 +175,6 @@ See [`.env.example`](.env.example) for a complete template.
 | `MINIO_ACCESS_KEY` | **Yes** | MinIO access key |
 | `MINIO_SECRET_KEY` | **Yes** | MinIO secret key |
 | `MINIO_USE_SSL` | | Enable HTTPS for MinIO (default: `false`) |
-| `MINIO_VIDEO_BUCKET` | | Video storage bucket name (default: `vaultflix-videos`) |
 | `MINIO_THUMBNAIL_BUCKET` | | Thumbnail storage bucket name (default: `vaultflix-thumbnails`) |
 | `MINIO_PREVIEW_BUCKET` | | Preview-clip bucket name (default: `vaultflix-previews`) |
 | `JWT_SECRET` | **Yes** | Secret key for signing JWT tokens |

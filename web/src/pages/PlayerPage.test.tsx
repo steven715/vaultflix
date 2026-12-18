@@ -33,7 +33,6 @@ const base = {
   stream_url: '/api/videos/v1/stream',
   is_favorited: false,
   progress_seconds: 0,
-  minio_object_key: '',
   thumbnail_key: '',
   preview_key: '',
   mime_type: 'video/mp4',

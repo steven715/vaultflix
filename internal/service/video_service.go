@@ -174,11 +174,6 @@ func (s *VideoService) GetByID(ctx context.Context, id string, userID string) (*
 	return detail, nil
 }
 
-// GetPresignedURL generates a presigned URL for legacy MinIO-stored videos.
-func (s *VideoService) GetPresignedURL(ctx context.Context, objectKey string) (string, error) {
-	return s.minioSvc.GeneratePresignedURL(ctx, objectKey, 0)
-}
-
 func (s *VideoService) Update(ctx context.Context, id string, input model.UpdateVideoInput) (*model.Video, error) {
 	if err := s.videoRepo.Update(ctx, id, input); err != nil {
 		return nil, fmt.Errorf("failed to update video %s: %w", id, err)
@@ -204,16 +199,6 @@ func (s *VideoService) Delete(ctx context.Context, id string) error {
 	}
 
 	// Best-effort MinIO cleanup: log errors but don't fail the operation
-	if video.MinIOObjectKey != "" {
-		if err := s.minioSvc.DeleteVideo(ctx, video.MinIOObjectKey); err != nil {
-			slog.Error("failed to delete video object from minio, orphan object may remain",
-				"video_id", id,
-				"object_key", video.MinIOObjectKey,
-				"error", err,
-			)
-		}
-	}
-
 	if video.ThumbnailKey != "" {
 		if err := s.minioSvc.DeleteThumbnail(ctx, video.ThumbnailKey); err != nil {
 			slog.Error("failed to delete thumbnail from minio, orphan object may remain",

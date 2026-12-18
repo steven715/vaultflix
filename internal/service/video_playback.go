@@ -14,22 +14,17 @@ import (
 // every streaming path (direct Stream, HLS) needs, without the detail page's
 // Tags or image URLs.
 //
-// A legacy MinIO-stored Video gives its LegacyObjectKey. Returns
-// model.ErrNotFound (wrapped) only when the Video itself is missing; otherwise
-// follows MediaSourceService.ResolveFile's error contract
+// Returns model.ErrNotFound (wrapped) only when the Video itself is missing;
+// otherwise follows MediaSourceService.ResolveFile's error contract
 // (ErrMediaSourceDisabled, ErrPathNotAllowed, ErrPathNotExist). Broken data —
-// no Media Source and no MinIO object, or a Media Source row that is gone — is
-// a plain error, so it is logged rather than read as "Video not found".
+// a Video without a Media Source, or a Media Source row that is gone — is a
+// plain error, so it is logged rather than read as "Video not found".
 func (s *VideoService) ResolvePlayback(ctx context.Context, videoID string) (*model.PlaybackSource, error) {
 	video, err := s.videoRepo.GetByID(ctx, videoID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get video %s: %w", videoID, err)
 	}
 	src := &model.PlaybackSource{PlayMode: videoPlayMode(video), MimeType: video.MimeType}
-	if video.SourceID == nil && video.MinIOObjectKey != "" {
-		src.LegacyObjectKey = video.MinIOObjectKey
-		return src, nil
-	}
 	src.Path, err = resolveVideoFile(ctx, s.files, video)
 	if errors.Is(err, model.ErrNotFound) {
 		// %v, not %w: the Video exists; its Media Source does not.
@@ -47,7 +42,7 @@ func (s *VideoService) ResolvePlayback(ctx context.Context, videoID string) (*mo
 // model.ErrMediaSourceDisabled) visible to errors.Is.
 func resolveVideoFile(ctx context.Context, files mediaFileResolver, v *model.Video) (string, error) {
 	if v.SourceID == nil || v.FilePath == nil {
-		return "", fmt.Errorf("video %s has no media source (legacy MinIO-stored video)", v.ID)
+		return "", fmt.Errorf("video %s has no media source", v.ID)
 	}
 	abs, err := files.ResolveFile(ctx, *v.SourceID, *v.FilePath)
 	if err != nil {

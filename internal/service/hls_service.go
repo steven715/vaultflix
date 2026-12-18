@@ -100,10 +100,6 @@ func (s *HLSService) boundaries(ctx context.Context, videoID string) (segmentSto
 	if err != nil {
 		return nil, "", nil, fmt.Errorf("failed to resolve playback of video %s: %w", videoID, err)
 	}
-	if src.IsLegacy() {
-		// A legacy MinIO-stored Video has no file on disk to cut Segments from.
-		return nil, "", nil, fmt.Errorf("video %s has no file on a media source: %w", videoID, model.ErrNotFound)
-	}
 	if src.PlayMode != model.PlayModeRemux && src.PlayMode != model.PlayModeTranscode {
 		return nil, "", nil, fmt.Errorf("video %s is %s: %w", videoID, src.PlayMode, model.ErrNotHLS)
 	}

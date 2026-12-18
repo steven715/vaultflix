@@ -39,15 +39,15 @@ DB_DSN="postgres://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}?sslmode=di
 
 # Use a separate SELECT after INSERT to avoid RETURNING output parsing issues
 psql "$DB_DSN" -q -c \
-    "INSERT INTO videos (title, original_filename, minio_object_key, file_size_bytes, mime_type, enrichment_status)
-     VALUES ('legacy-null-code', 'DASD-700.mp4', 'legacy/DASD-700.mp4', 1, 'video/mp4', 'none');" 2>&1 || {
+    "INSERT INTO videos (title, original_filename, file_size_bytes, mime_type, enrichment_status)
+     VALUES ('legacy-null-code', 'DASD-700.mp4', 1, 'video/mp4', 'none');" 2>&1 || {
     red "  插入 legacy 影片失敗"
     exit 1
 }
 
-# Fetch the just-inserted row by unique minio_object_key
+# Fetch the just-inserted row by its unique title
 LEGACY_ID=$(psql "$DB_DSN" -t -A -c \
-    "SELECT id FROM videos WHERE minio_object_key = 'legacy/DASD-700.mp4' LIMIT 1;" 2>/dev/null | head -1 | tr -d '[:space:]')
+    "SELECT id FROM videos WHERE title = 'legacy-null-code' LIMIT 1;" 2>/dev/null | head -1 | tr -d '[:space:]')
 
 if [ -z "$LEGACY_ID" ]; then
     red "  插入 legacy 影片後找不到 id"
@@ -128,7 +128,7 @@ echo ""
 bold "[6] 清除 legacy 測試影片"
 
 psql "$DB_DSN" -q -c \
-    "DELETE FROM videos WHERE minio_object_key = 'legacy/DASD-700.mp4';" 2>/dev/null && \
+    "DELETE FROM videos WHERE title = 'legacy-null-code';" 2>/dev/null && \
     green "  清除完成" || yellow "  清除失敗（非致命，不影響測試結果）"
 
 # ---------------------------------------------------------------------------
