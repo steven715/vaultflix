@@ -4,13 +4,6 @@
 
 ### 🎯 進行中（優先）
 
-- [ ] **Transcode Play Mode（即時轉碼）** — 把 remux 的即時 HLS 管線從 `ffmpeg -c copy` 擴充成 `libx264` 即時軟轉，讓目前**不能播的 89 部 / 143GB（18% Library）**能播。
-  - **重要性=正確性**：這批片現在前端顯示「此格式將於 Phase 2 支援」、完全打不開。依重要性排序（正確性 > 開發速度 > 體驗）嚴格說高於 Enrichment；順序待定（已知張力）。
-  - **現況（2026-07-05 核實）**：codec 回填 498/498 完成、Play Mode Classification live。分佈：direct 285(521GB) / remux 124(200GB，已解) / **transcode 89(143GB，本項)**。不能播主因：`mpeg4`(65)、`wmv1/2/3`(16)、`vc1`(5)、`hevc`(2) + `wmav2/wmapro/ac3` 音訊。
-  - **範圍**：`internal/streaming` 的 ffmpeg arg builder（`-c:v libx264`）+ Play Mode Classification 把 `transcode` 導向真轉碼；前端 hls.js 路徑共用。硬體 i7-14700F 28 threads 軟轉即時 1080p 足夠；NVENC 視需要再評估。remux 已改為 VOD-on-the-fly（PR #24，見 `docs/streaming.md`），轉碼要沿用同一套 Keyframe Index / Segment Boundary 對齊機制。
-  - **已排除**：預轉存檔（+343GB×N 儲存，已否決，見 ADR-0009）。
-  - **追蹤**：#87（sub-issues #88–#91，看板 [Vaultflix Project](https://github.com/users/steven715/projects/3)）
-
 - [ ] **程式碼對齊術語表** — 2026-09-28 建立術語表時只統一了文件用語，程式碼仍用舊名。UI 文案與 Watch Progress 識別字已完成（#93）；裸用的 `label` / `source` / `scope` 決定維持現狀。剩下：
   - **Performer / Maker 遷移（ADR-0010）**：`actresses` → performers（DB / Go / API）；`actor`、`studio` Tag 資料遷移成 Performer / Maker 後淘汰這兩個 category
   - 觸發：開始 Enrichment ② 之前（Performer 遷移是其前提），屆時再開 issue
@@ -43,11 +36,11 @@
   - **重要性=體驗層**（最低優先）。
   - **前提認知**：技術上離不開 `<video>` 元素——所有播放器 lib（Vidstack / Plyr / video.js / Shaka）與現用的 hls.js 都是 `<video>`+MSE 的外皮。真正訴求是控制列/皮膚，不是換播放核心。
   - **決策順序**：先定播放器技術（headless lib 如 Vidstack vs 自刻控制列，屬**工程決策**）→ 再跑設計 pass 做皮膚。**別讓設計驅動技術**。
-  - **硬約束（設計/選型都要保住）**：stream-token 進 URL + 重試上限、play_mode 分流（direct 原生 vs remux hls.js）、Safari HLS unmount cleanup（commit 53aea35）、HUD/遙測整合。播放器 lib 若自管 source 載入，易與 token 重試/Safari 清理打架。
+  - **硬約束（設計/選型都要保住）**：stream-token 進 URL + 重試上限、play_mode 分流（direct 原生 vs remux / transcode 走 hls.js）、Safari HLS unmount cleanup（commit 53aea35）、HUD/遙測整合。播放器 lib 若自管 source 載入，易與 token 重試/Safari 清理打架。
 
 - [ ] **ABR（自適應位元率）** — 依頻寬在多位元率階梯間自動切換，改善外網緩衝體驗。
-  - **狀態=延後，有前置依賴**：ABR 只解緩衝/頻寬，**不解「不能播」**（那是 codec，走 Transcode Play Mode）；且需多份 rendition 才能切換 → **依賴 Transcode Play Mode 管線先存在**。先做 ABR 是蓋在空地上。
-  - **觸發條件**：Transcode Play Mode 完成 **且** Playback Telemetry 數據證明外網 rebuffer ratio 確實高到值得 ABR 的複雜度（單人自用未必成立）。
+  - **狀態=延後**：ABR 只解緩衝/頻寬，**不解「不能播」**（那是 codec，已由 Transcode Play Mode 解決）；需多份 rendition 才能切換，建在 Transcode Play Mode 的即時轉碼管線上。
+  - **觸發條件**：Playback Telemetry 數據證明外網 rebuffer ratio 確實高到值得 ABR 的複雜度（單人自用未必成立）。前置的 Transcode Play Mode 已完成（#87，2026-12-13）。
 
 - [ ] ~~**WebRTC 串流**~~ — **已否決（2026-07-05）**。WebRTC 是即時雙向低延遲（通話/直播）的工具；本專案是 VOD 點播，產業標準即 HTTP-based HLS/DASH，且已有完整基建（X-Accel + nginx sendfile + HLS）。硬上會丟掉串流卸載架構、引入 STUN/TURN/ICE/signaling，過 ngrok 還因 UDP→TURN-over-TCP 幫倒忙，VOD 場景無實質收益。屬選錯工具，不做。
 
