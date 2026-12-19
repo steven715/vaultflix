@@ -80,13 +80,12 @@ func TestGetToday_Fallback(t *testing.T) {
 
 	var capturedLimit int
 	var capturedUser string
-	var capturedDate time.Time
 	recRepo := &mock.RecommendationRepository{
 		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
 			return []model.RecommendationWithVideo{}, nil
 		},
-		ListFallbackFunc: func(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
-			capturedUser, capturedDate, capturedLimit = userID, date, limit
+		ListFallbackFunc: func(ctx context.Context, userID string, limit int) ([]model.Video, error) {
+			capturedUser, capturedLimit = userID, limit
 			return videos, nil
 		},
 	}
@@ -107,9 +106,8 @@ func TestGetToday_Fallback(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	// The Fallback is fixed per user and day, so both must reach the query.
-	if capturedUser != "user-1" || !capturedDate.Equal(day) || capturedLimit != 5 {
-		t.Errorf("ListFallback(user=%q, date=%v, limit=%d), want (user-1, %v, 5)", capturedUser, capturedDate, capturedLimit, day)
+	if capturedUser != "user-1" || capturedLimit != 5 {
+		t.Errorf("ListFallback(user=%q, limit=%d), want (user-1, 5)", capturedUser, capturedLimit)
 	}
 	if len(items) != 2 {
 		t.Fatalf("expected 2 items, got %d", len(items))
@@ -133,7 +131,7 @@ func TestGetToday_NoRecommendationsAtAll(t *testing.T) {
 		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
 			return []model.RecommendationWithVideo{}, nil
 		},
-		ListFallbackFunc: func(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
+		ListFallbackFunc: func(ctx context.Context, userID string, limit int) ([]model.Video, error) {
 			return []model.Video{}, nil
 		},
 	}
@@ -338,5 +336,73 @@ func TestDelete_NotFound(t *testing.T) {
 	}
 	if !errors.Is(err, model.ErrNotFound) {
 		t.Errorf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestGetHero_FirstAdminPick(t *testing.T) {
+	recRepo := &mock.RecommendationRepository{
+		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
+			return []model.RecommendationWithVideo{
+				{ID: "rec-1", VideoID: "vid-1", SortOrder: 1, Title: "Pick 1"},
+				{ID: "rec-2", VideoID: "vid-2", SortOrder: 2, Title: "Pick 2"},
+			}, nil
+		},
+		PickForDayFunc: func(ctx context.Context, userID string, date time.Time) (*model.Video, error) {
+			t.Error("picked a Video although admin picked some")
+			return nil, nil
+		},
+	}
+	svc := NewRecommendationService(recRepo, &mock.VideoRepository{}, &mock.MinIOClient{})
+
+	hero, err := svc.GetHero(context.Background(), "user-1", time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if hero.VideoID != "vid-1" || hero.IsFallback {
+		t.Errorf("hero = %+v, want the first admin pick vid-1", *hero)
+	}
+}
+
+// Without admin picks, the Hero is the user's pick for the day.
+func TestGetHero_PickForDay(t *testing.T) {
+	day := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+	var gotUser string
+	var gotDate time.Time
+	recRepo := &mock.RecommendationRepository{
+		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
+			return nil, nil
+		},
+		PickForDayFunc: func(ctx context.Context, userID string, date time.Time) (*model.Video, error) {
+			gotUser, gotDate = userID, date
+			return &model.Video{ID: "vid-9", Title: "Today"}, nil
+		},
+	}
+	svc := NewRecommendationService(recRepo, &mock.VideoRepository{}, &mock.MinIOClient{})
+
+	hero, err := svc.GetHero(context.Background(), "user-1", day)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotUser != "user-1" || !gotDate.Equal(day) {
+		t.Errorf("PickForDay(%q, %v), want (user-1, %v)", gotUser, gotDate, day)
+	}
+	if hero.VideoID != "vid-9" || !hero.IsFallback {
+		t.Errorf("hero = %+v, want system pick vid-9", *hero)
+	}
+}
+
+func TestGetHero_NotFound(t *testing.T) {
+	recRepo := &mock.RecommendationRepository{
+		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
+			return nil, nil
+		},
+		PickForDayFunc: func(ctx context.Context, userID string, date time.Time) (*model.Video, error) {
+			return nil, model.ErrNotFound
+		},
+	}
+	svc := NewRecommendationService(recRepo, &mock.VideoRepository{}, &mock.MinIOClient{})
+
+	if _, err := svc.GetHero(context.Background(), "user-1", time.Now()); !errors.Is(err, model.ErrNotFound) {
+		t.Errorf("err = %v, want ErrNotFound", err)
 	}
 }

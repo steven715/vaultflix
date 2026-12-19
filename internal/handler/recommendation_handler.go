@@ -19,18 +19,28 @@ func NewRecommendationHandler(recSvc service.RecommendationService) *Recommendat
 	return &RecommendationHandler{recSvc: recSvc}
 }
 
+// requestDay is the day a request asks about: the browser's local date in
+// ?date=, or without one the server's UTC day. It answers 400 and returns
+// false for a malformed date.
+func requestDay(c *gin.Context) (time.Time, bool) {
+	raw := c.Query("date")
+	if raw == "" {
+		return time.Now().UTC().Truncate(24 * time.Hour), true
+	}
+	day, err := time.Parse("2006-01-02", raw)
+	if err != nil {
+		badRequest(c, "date must be in YYYY-MM-DD format")
+		return time.Time{}, false
+	}
+	return day, true
+}
+
 func (h *RecommendationHandler) GetToday(c *gin.Context) {
 	userID := c.GetString("user_id")
 
-	// The day is the browser's local date; without one, the server's UTC day.
-	today := time.Now().UTC().Truncate(24 * time.Hour)
-	if raw := c.Query("date"); raw != "" {
-		parsed, err := time.Parse("2006-01-02", raw)
-		if err != nil {
-			badRequest(c, "date must be in YYYY-MM-DD format")
-			return
-		}
-		today = parsed
+	today, ok := requestDay(c)
+	if !ok {
+		return
 	}
 
 	fallbackCount := 5
@@ -52,6 +62,25 @@ func (h *RecommendationHandler) GetToday(c *gin.Context) {
 	c.JSON(http.StatusOK, model.SuccessResponse{
 		Data: items,
 	})
+}
+
+// GetHero returns the one Video the home page features today; 404 when there
+// is nothing left to recommend.
+func (h *RecommendationHandler) GetHero(c *gin.Context) {
+	userID := c.GetString("user_id")
+
+	today, ok := requestDay(c)
+	if !ok {
+		return
+	}
+
+	hero, err := h.recSvc.GetHero(c.Request.Context(), userID, today)
+	if err != nil {
+		writeError(c, err, "get today's hero", "user_id", userID)
+		return
+	}
+
+	c.JSON(http.StatusOK, model.SuccessResponse{Data: hero})
 }
 
 func (h *RecommendationHandler) ListByDate(c *gin.Context) {

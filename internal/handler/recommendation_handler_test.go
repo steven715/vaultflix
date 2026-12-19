@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,6 +22,10 @@ func setupRecommendationRouter(recSvc *mock.RecommendationService) (*gin.Engine,
 	r.GET("/api/recommendations/today", func(c *gin.Context) {
 		c.Set("user_id", "user-1")
 		h.GetToday(c)
+	})
+	r.GET("/api/recommendations/today/hero", func(c *gin.Context) {
+		c.Set("user_id", "user-1")
+		h.GetHero(c)
 	})
 	r.POST("/api/recommendations", h.Create)
 	r.PUT("/api/recommendations/:id", func(c *gin.Context) {
@@ -326,5 +331,75 @@ func TestGetTodayRecommendations_UsesTheGivenDate(t *testing.T) {
 
 	if want := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC); !got.Equal(want) {
 		t.Errorf("date = %v, want %v", got, want)
+	}
+}
+
+func TestGetHero_Success(t *testing.T) {
+	var gotUser string
+	var gotDate time.Time
+	r, _ := setupRecommendationRouter(&mock.RecommendationService{
+		GetHeroFunc: func(ctx context.Context, userID string, date time.Time) (*model.RecommendationItem, error) {
+			gotUser, gotDate = userID, date
+			return &model.RecommendationItem{ID: "vid-1", VideoID: "vid-1", Title: "Today"}, nil
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recommendations/today/hero?date=2026-12-19", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d, body: %s", w.Code, w.Body.String())
+	}
+	var resp struct {
+		Data model.RecommendationItem `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to parse response: %v", err)
+	}
+	if resp.Data.VideoID != "vid-1" {
+		t.Errorf("video_id = %q, want vid-1", resp.Data.VideoID)
+	}
+	if gotUser != "user-1" || gotDate.Format("2006-01-02") != "2026-12-19" {
+		t.Errorf("GetHero(%q, %v), want (user-1, 2026-12-19)", gotUser, gotDate)
+	}
+}
+
+// Nothing left to recommend (every Video watched) is a 404 the page reads as
+// "no Hero", not an error.
+func TestGetHero_NotFound(t *testing.T) {
+	r, _ := setupRecommendationRouter(&mock.RecommendationService{
+		GetHeroFunc: func(ctx context.Context, userID string, date time.Time) (*model.RecommendationItem, error) {
+			return nil, fmt.Errorf("pick hero: %w", model.ErrNotFound)
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recommendations/today/hero?date=2026-12-19", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	var resp model.ErrorResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("body %s: %v", w.Body.String(), err)
+	}
+	if w.Code != http.StatusNotFound || resp.Error != model.CodeNotFound {
+		t.Fatalf("got %d %q, want 404 not_found", w.Code, resp.Error)
+	}
+}
+
+func TestGetHero_InvalidDate(t *testing.T) {
+	r, _ := setupRecommendationRouter(&mock.RecommendationService{
+		GetHeroFunc: func(ctx context.Context, userID string, date time.Time) (*model.RecommendationItem, error) {
+			t.Error("GetHero ran for a malformed date")
+			return nil, nil
+		},
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/recommendations/today/hero?date=2026-13-40", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", w.Code)
 	}
 }

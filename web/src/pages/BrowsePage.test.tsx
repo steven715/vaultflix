@@ -2,12 +2,15 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from '../test/renderWithRouter'
 import { listVideos, getVideo } from '../api/videos'
-import { getTodayRecommendations } from '../api/recommendations'
+import { getTodayRecommendations, getTodayHero } from '../api/recommendations'
 import type { RecommendationItem } from '../types'
 import BrowsePage from './BrowsePage'
 
 vi.mock('../api/videos', () => ({ listVideos: vi.fn(), getVideo: vi.fn() }))
-vi.mock('../api/recommendations', () => ({ getTodayRecommendations: vi.fn(() => Promise.resolve([])) }))
+vi.mock('../api/recommendations', () => ({
+  getTodayRecommendations: vi.fn(() => Promise.resolve([])),
+  getTodayHero: vi.fn(() => Promise.resolve(null)),
+}))
 vi.mock('../api/watchHistory', () => ({ listWatchHistory: vi.fn(() => Promise.resolve({ data: [], total: 0, page: 1, page_size: 12 })) }))
 vi.mock('../api/tags', () => ({ listTags: vi.fn(() => Promise.resolve([])) }))
 vi.mock('../contexts/ToastContext', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }))
@@ -56,47 +59,41 @@ describe('BrowsePage', () => {
 
     beforeEach(() => {
       vi.mocked(listVideos).mockResolvedValue({ data: [video('v-new', '最新匯入')], total: 1, page: 1, page_size: 20 } as never)
-      vi.mocked(getVideo).mockImplementation(async (id) => detail(id, id === 'r1' ? '推薦A' : '推薦B'))
+      vi.mocked(getVideo).mockImplementation(async (id) => detail(id, id === 'h1' ? '今日那部' : id))
     })
 
-    // The Hero is today's first Daily Recommendation, not the newest import.
-    it('features the first Daily Recommendation', async () => {
-      vi.mocked(getTodayRecommendations).mockResolvedValue([rec('r1', '推薦A', false), rec('r2', '推薦B', false)])
+    // The Hero is the day's one featured Video, not the newest import.
+    it('features today\'s Hero under 今日推薦', async () => {
+      vi.mocked(getTodayHero).mockResolvedValue(rec('h1', '今日那部', true))
+      vi.mocked(getTodayRecommendations).mockResolvedValue([rec('r1', '隨機一', true)])
       renderWithRouter(<BrowsePage />, { route: '/' })
 
-      const heading = await screen.findByRole('heading', { level: 1, name: '推薦A' })
-      expect(getVideo).toHaveBeenCalledWith('r1')
-      const hero = heading.closest('section')!
-      expect(within(hero).getByText('今日推薦')).toBeInTheDocument()
+      const heading = await screen.findByRole('heading', { level: 1, name: '今日那部' })
+      expect(getVideo).toHaveBeenCalledWith('h1')
+      expect(within(heading.closest('section')!).getByText('今日推薦')).toBeInTheDocument()
       // The newest import stays in the Library grid instead of being lifted out.
       expect(screen.getAllByText('最新匯入').length).toBeGreaterThan(0)
     })
 
-    it('labels a Fallback Recommendation 為你推薦', async () => {
-      vi.mocked(getTodayRecommendations).mockResolvedValue([rec('r1', '推薦A', true)])
+    // The 為你推薦 rail is drawn again each load and may draw the Hero's Video.
+    it('leaves the Hero out of the recommendation rail', async () => {
+      vi.mocked(getTodayHero).mockResolvedValue(rec('h1', '今日那部', true))
+      vi.mocked(getTodayRecommendations).mockResolvedValue([rec('h1', '今日那部', true), rec('r2', '隨機二', true)])
       renderWithRouter(<BrowsePage />, { route: '/' })
 
-      const heading = await screen.findByRole('heading', { level: 1, name: '推薦A' })
-      expect(within(heading.closest('section')!).getByText('為你推薦')).toBeInTheDocument()
+      await screen.findByRole('heading', { level: 1, name: '今日那部' })
+      // The first 為你推薦 h2 is the desktop rail (the mobile ranking follows it).
+      const rail = (await screen.findAllByRole('heading', { level: 2, name: '為你推薦' }))[0].closest('section')!
+      expect(within(rail).queryByRole('heading', { level: 3, name: '今日那部' })).not.toBeInTheDocument()
+      expect(within(rail).getByRole('heading', { level: 3, name: '隨機二' })).toBeInTheDocument()
     })
 
-    it('does not repeat the Hero in the recommendation rail', async () => {
-      vi.mocked(getTodayRecommendations).mockResolvedValue([rec('r1', '推薦A', false), rec('r2', '推薦B', false)])
-      renderWithRouter(<BrowsePage />, { route: '/' })
-
-      await screen.findByRole('heading', { level: 1, name: '推薦A' })
-      // The first 今日推薦 h2 is the desktop rail (the mobile ranking follows it).
-      const rail = screen.getAllByRole('heading', { level: 2, name: '今日推薦' })[0].closest('section')!
-      expect(within(rail).queryByText('推薦A')).not.toBeInTheDocument()
-      expect(within(rail).getByRole('heading', { level: 3, name: '推薦B' })).toBeInTheDocument()
-    })
-
-    it('shows no Hero when there is no recommendation', async () => {
-      vi.mocked(getTodayRecommendations).mockResolvedValue([])
+    it('shows no Hero when there is nothing to recommend', async () => {
+      vi.mocked(getTodayHero).mockResolvedValue(null)
       renderWithRouter(<BrowsePage />, { route: '/' })
 
       expect((await screen.findAllByText('最新匯入')).length).toBeGreaterThan(0)
-      expect(screen.queryByText(/今日推薦|為你推薦/)).not.toBeInTheDocument()
+      expect(screen.queryByText('今日推薦')).not.toBeInTheDocument()
       expect(getVideo).not.toHaveBeenCalled()
     })
   })

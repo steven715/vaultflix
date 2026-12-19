@@ -12,13 +12,17 @@ import (
 
 // RecommendationService defines the contract for daily recommendation business logic.
 // GetToday returns manual recommendations if available, otherwise the Fallback:
-// unwatched videos in an order fixed for the user and date.
+// random unwatched videos, drawn again on every call.
+// GetHero returns the one Video the home page features for the day: the first
+// manual recommendation if any, otherwise an unwatched video fixed for the user
+// and date. Returns a wrapped model.ErrNotFound when there is nothing to show.
 // Create returns a wrapped error containing model.ErrNotFound if the video does not exist,
 // or model.ErrConflict if the same video+date already exists.
 // Delete returns a wrapped error containing model.ErrNotFound if the recommendation does not exist.
 // UpdateSortOrder returns a wrapped error containing model.ErrNotFound if the recommendation does not exist.
 type RecommendationService interface {
 	GetToday(ctx context.Context, userID string, date time.Time, fallbackCount int) ([]model.RecommendationItem, error)
+	GetHero(ctx context.Context, userID string, date time.Time) (*model.RecommendationItem, error)
 	ListByDate(ctx context.Context, date time.Time) ([]model.RecommendationItem, error)
 	Create(ctx context.Context, videoID string, date time.Time, sortOrder int) (*model.DailyRecommendation, error)
 	UpdateSortOrder(ctx context.Context, id string, sortOrder int) error
@@ -68,29 +72,52 @@ func (s *recommendationService) GetToday(ctx context.Context, userID string, dat
 		return items, nil
 	}
 
-	// Fallback Recommendation: unwatched videos, fixed for this user and day.
-	videos, err := s.recRepo.ListFallback(ctx, userID, date, fallbackCount)
+	// Fallback Recommendation: random unwatched videos, drawn again each call.
+	videos, err := s.recRepo.ListFallback(ctx, userID, fallbackCount)
 	if err != nil {
 		return nil, fmt.Errorf("get fallback recommendations: %w", err)
 	}
 
 	items := make([]model.RecommendationItem, len(videos))
-	for i, v := range videos {
-		items[i] = model.RecommendationItem{
-			ID:              v.ID,
-			VideoID:         v.ID,
-			Title:           v.Title,
-			ThumbnailURL:    s.generateThumbnailURL(ctx, v.ThumbnailKey),
-			PreviewURL:      s.generatePreviewURL(ctx, v.PreviewKey),
-			DurationSeconds: v.DurationSeconds,
-			Resolution:      v.Resolution,
-			FileSizeBytes:   v.FileSizeBytes,
-			SortOrder:       i + 1,
-			IsFallback:      true,
-		}
+	for i := range videos {
+		items[i] = s.systemPick(ctx, &videos[i], i+1)
 	}
 
 	return items, nil
+}
+
+func (s *recommendationService) GetHero(ctx context.Context, userID string, date time.Time) (*model.RecommendationItem, error) {
+	manual, err := s.ListByDate(ctx, date)
+	if err != nil {
+		return nil, fmt.Errorf("get hero: %w", err)
+	}
+	if len(manual) > 0 {
+		return &manual[0], nil
+	}
+
+	video, err := s.recRepo.PickForDay(ctx, userID, date)
+	if err != nil {
+		return nil, fmt.Errorf("get hero: %w", err)
+	}
+	item := s.systemPick(ctx, video, 1)
+	return &item, nil
+}
+
+// systemPick turns a Video the system chose (not an admin) into a
+// RecommendationItem.
+func (s *recommendationService) systemPick(ctx context.Context, v *model.Video, sortOrder int) model.RecommendationItem {
+	return model.RecommendationItem{
+		ID:              v.ID,
+		VideoID:         v.ID,
+		Title:           v.Title,
+		ThumbnailURL:    s.generateThumbnailURL(ctx, v.ThumbnailKey),
+		PreviewURL:      s.generatePreviewURL(ctx, v.PreviewKey),
+		DurationSeconds: v.DurationSeconds,
+		Resolution:      v.Resolution,
+		FileSizeBytes:   v.FileSizeBytes,
+		SortOrder:       sortOrder,
+		IsFallback:      true,
+	}
 }
 
 func (s *recommendationService) ListByDate(ctx context.Context, date time.Time) ([]model.RecommendationItem, error) {
