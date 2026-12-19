@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react'
 import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthProvider'
 import { WebSocketProvider } from './contexts/WebSocketProvider'
@@ -7,17 +8,19 @@ import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
 import LoginPage from './pages/LoginPage'
 import BrowsePage from './pages/BrowsePage'
-import SearchPage from './pages/SearchPage'
-import PlayerPage from './pages/PlayerPage'
-import FavoritesPage from './pages/FavoritesPage'
-import HistoryPage from './pages/HistoryPage'
-import AdminLayout from './components/admin/AdminLayout'
-import VideoManagePage from './pages/admin/VideoManagePage'
-import RecommendationManagePage from './pages/admin/RecommendationManagePage'
-import UserManagePage from './pages/admin/UserManagePage'
-import MediaSourcePage from './pages/admin/MediaSourcePage'
-import TagManagePage from './pages/admin/TagManagePage'
-import AnalyticsPage from './pages/admin/AnalyticsPage'
+
+// Login and Browse (the landing page) ship in the entry bundle. Every other
+// page is a lazy route, so its code (hls.js for the player, the admin pages and
+// their charts) downloads on first visit. The router keeps the current page on
+// screen while a chunk loads.
+function page(load: () => Promise<{ default: ComponentType }>) {
+  return async () => ({ Component: (await load()).default })
+}
+
+// Shown only on a first load that lands directly on a lazy route.
+function BlankFallback() {
+  return null
+}
 
 function RootLayout() {
   return (
@@ -35,6 +38,7 @@ function RootLayout() {
 const router = createBrowserRouter([
   {
     element: <RootLayout />,
+    HydrateFallback: BlankFallback,
     children: [
       {
         path: '/login',
@@ -49,19 +53,19 @@ const router = createBrowserRouter([
           },
           {
             path: '/search',
-            element: <SearchPage />,
+            lazy: page(() => import('./pages/SearchPage')),
           },
           {
             path: '/videos/:id',
-            element: <PlayerPage />,
+            lazy: page(() => import('./pages/PlayerPage')),
           },
           {
             path: '/favorites',
-            element: <FavoritesPage />,
+            lazy: page(() => import('./pages/FavoritesPage')),
           },
           {
             path: '/history',
-            element: <HistoryPage />,
+            lazy: page(() => import('./pages/HistoryPage')),
           },
         ],
       },
@@ -72,15 +76,15 @@ const router = createBrowserRouter([
             element: <AdminRoute />,
             children: [
               {
-                element: <AdminLayout />,
+                lazy: page(() => import('./components/admin/AdminLayout')),
                 children: [
                   { path: '/admin', element: <Navigate to="/admin/library" replace /> },
-                  { path: '/admin/library', element: <VideoManagePage /> },
-                  { path: '/admin/tags', element: <TagManagePage /> },
-                  { path: '/admin/recommendations', element: <RecommendationManagePage /> },
-                  { path: '/admin/users', element: <UserManagePage /> },
-                  { path: '/admin/media-sources', element: <MediaSourcePage /> },
-                  { path: '/admin/analytics', element: <AnalyticsPage /> },
+                  { path: '/admin/library', lazy: page(() => import('./pages/admin/VideoManagePage')) },
+                  { path: '/admin/tags', lazy: page(() => import('./pages/admin/TagManagePage')) },
+                  { path: '/admin/recommendations', lazy: page(() => import('./pages/admin/RecommendationManagePage')) },
+                  { path: '/admin/users', lazy: page(() => import('./pages/admin/UserManagePage')) },
+                  { path: '/admin/media-sources', lazy: page(() => import('./pages/admin/MediaSourcePage')) },
+                  { path: '/admin/analytics', lazy: page(() => import('./pages/admin/AnalyticsPage')) },
                 ],
               },
             ],

@@ -199,3 +199,7 @@ Import Job、Backfill Job 這類背景作業的進度面板，條件寫成 `view
 ## 用到 WebSocket 的測試：用 `wsHarness`，不要 mock `useWS`
 
 元件或 hook 讀 `useWS()`（如 `useJob`）時，用 `src/test/wsHarness.tsx`：`renderWithRouter(ui, { ws })`（頁面測試預設就會包一個）或 `renderHook(..., { wrapper: ws.Provider })`，再用 `ws.send(message)` 推送伺服器訊息，之後的非同步結果用 `findBy`／`waitFor` 等。需要斷線狀態或記錄送出的訊息時，擴充 harness 本身。它走真的 `WebSocketContext`，測到的是頁面實際收訊息的路徑；`vi.mock` 掉 `useWS` 則要每個檔案各寫一份，hook 一改到 context 就全部壞掉。
+
+## 新頁面掛成 lazy route
+
+`App.tsx` 裡只有 Login 與 Browse（落地頁）打進入口 bundle，其餘頁面都用 `lazy: page(() => import('./pages/...'))` 掛上路由，Vite 會把它們各自切成 chunk（hls.js 跟著 PlayerPage、admin 頁跟著自己）。新增頁面時照同樣方式掛，不要在 `App.tsx` 頂部 `import`，否則它與它的依賴會回到每個人第一次開啟都要下載的入口 bundle。lazy 只是延後下載，不是存取控制：admin chunk 一樣公開，權限仍由後端 route table 把關（ADR-0013）。
