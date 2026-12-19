@@ -159,7 +159,7 @@ func TestVideoReaders_ReturnCompleteRows(t *testing.T) {
 			return findIn(vs, w.ID), err
 		}},
 		{"RecommendationRepository.ListFallback", nil, func(t *testing.T, _ VideoRepository, w *model.Video) (*model.Video, error) {
-			vs, err := recs.ListFallback(ctx, uuid.NewString(), time.Now(), 100000)
+			vs, err := recs.ListFallback(ctx, uuid.NewString(), 100000)
 			return findIn(vs, w.ID), err
 		}},
 		{"ListKeyframeCandidates", nil, func(t *testing.T, r VideoRepository, w *model.Video) (*model.Video, error) {

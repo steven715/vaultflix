@@ -111,6 +111,7 @@ func adminRoutes(h apiHandlers) []middleware.Route {
 		route(http.MethodPut, "/users/:id/password", h.user.ResetPassword),
 
 		route(http.MethodGet, "/recommendations/today", h.recommendation.GetToday, viewer),
+		route(http.MethodGet, "/recommendations/today/hero", h.recommendation.GetHero, viewer),
 		route(http.MethodGet, "/recommendations", h.recommendation.ListByDate),
 		route(http.MethodPost, "/recommendations", h.recommendation.Create),
 		route(http.MethodPut, "/recommendations/:id", h.recommendation.UpdateSortOrder),

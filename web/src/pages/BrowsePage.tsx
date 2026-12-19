@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 import { listVideos, getVideo } from '../api/videos'
-import { getTodayRecommendations } from '../api/recommendations'
+import { getTodayRecommendations, getTodayHero } from '../api/recommendations'
 import { listWatchHistory } from '../api/watchHistory'
 import type { VideoWithTags, VideoDetail, RecommendationItem, WatchHistoryItem } from '../types'
 import AppShell, { Container } from '../components/AppShell'
@@ -35,8 +35,8 @@ export default function BrowsePage() {
   const [railsKey, setRailsKey] = useState(0)
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const [continueWatching, setContinueWatching] = useState<WatchHistoryItem[]>([])
-  // The Hero is today's first Daily Recommendation, fetched in full for its
-  // Tags and description.
+  // The Hero is the day's one featured Video (fixed for the day, unlike the
+  // 為你推薦 rail), fetched in full for its Tags and description.
   const [heroDetail, setHeroDetail] = useState<VideoDetail | null>(null)
 
   const { filter } = params
@@ -62,13 +62,14 @@ export default function BrowsePage() {
     if (query) return
     let cancelled = false
     getTodayRecommendations()
-      .then(async (items) => {
-        if (cancelled) return
-        setRecommendations(items)
-        const detail = items.length > 0 ? await getVideo(items[0].video_id) : null
+      .then((items) => !cancelled && setRecommendations(items))
+      .catch((err) => console.warn('failed to load recommendations', err))
+    getTodayHero()
+      .then(async (hero) => {
+        const detail = hero ? await getVideo(hero.video_id) : null
         if (!cancelled) setHeroDetail(detail)
       })
-      .catch((err) => console.warn('failed to load recommendations', err))
+      .catch((err) => console.warn('failed to load hero', err))
     listWatchHistory(1, 12)
       .then((res) => {
         if (cancelled) return
@@ -85,7 +86,7 @@ export default function BrowsePage() {
       {/* Desktop full-bleed hero; mobile uses the magazine layout below */}
       {heroVideo && (
         <div className="hidden md:block">
-          <BrowseHero video={heroVideo} label={recLabel} />
+          <BrowseHero video={heroVideo} />
         </div>
       )}
 

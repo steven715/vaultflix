@@ -13,7 +13,8 @@ type RecommendationRepository struct {
 	CreateFunc          func(ctx context.Context, rec *model.DailyRecommendation) error
 	UpdateSortOrderFunc func(ctx context.Context, id string, sortOrder int) error
 	DeleteFunc          func(ctx context.Context, id string) error
-	ListFallbackFunc    func(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error)
+	ListFallbackFunc    func(ctx context.Context, userID string, limit int) ([]model.Video, error)
+	PickForDayFunc      func(ctx context.Context, userID string, date time.Time) (*model.Video, error)
 }
 
 func (m *RecommendationRepository) ListByDate(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
@@ -44,9 +45,16 @@ func (m *RecommendationRepository) Delete(ctx context.Context, id string) error 
 	return m.DeleteFunc(ctx, id)
 }
 
-func (m *RecommendationRepository) ListFallback(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
+func (m *RecommendationRepository) ListFallback(ctx context.Context, userID string, limit int) ([]model.Video, error) {
 	if m.ListFallbackFunc == nil {
 		return nil, fmt.Errorf("mock: ListFallbackFunc not set")
 	}
-	return m.ListFallbackFunc(ctx, userID, date, limit)
+	return m.ListFallbackFunc(ctx, userID, limit)
+}
+
+func (m *RecommendationRepository) PickForDay(ctx context.Context, userID string, date time.Time) (*model.Video, error) {
+	if m.PickForDayFunc == nil {
+		return nil, fmt.Errorf("mock: PickForDayFunc not set")
+	}
+	return m.PickForDayFunc(ctx, userID, date)
 }

@@ -60,7 +60,8 @@ Role enforcement comes from the route table in [`cmd/server/routes.go`](../cmd/s
 
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
-| GET | `/api/recommendations/today` | Today's curated picks | viewer+ |
+| GET | `/api/recommendations/today` | Today's admin picks, or random unwatched Videos (drawn again each call) | viewer+ |
+| GET | `/api/recommendations/today/hero` | The one Video the home page features today: the first admin pick, or an unwatched Video fixed for the user and `date`; 404 when there is none | viewer+ |
 | GET | `/api/recommendations` | List picks by date | admin |
 | POST | `/api/recommendations` | Add a pick | admin |
 | PUT | `/api/recommendations/:id` | Update sort order | admin |

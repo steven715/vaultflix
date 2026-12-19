@@ -135,11 +135,11 @@ _Avoid_: 續看, 繼續播放
 ### 推薦
 
 **Daily Recommendation**（今日推薦）:
-某一天呈現給使用者的推薦 Video；由 admin 挑選，當天無人挑選時由 Fallback Recommendation 補上。首頁最上方的大橫幅（Hero）顯示當天的第一部。
+某一天呈現給使用者的推薦 Video；由 admin 挑選，當天無人挑選時由 Fallback Recommendation 補上。首頁最上方的大橫幅（Hero）只放一部、整天固定：admin 挑選的第一部；無人挑選時由系統從該使用者未看過的 Video 依日期選一部，隔天才換。
 _Avoid_: 精選, 每日推薦, picks, curated picks
 
 **Fallback Recommendation**（為你推薦）:
-當天沒有 admin 挑選時，系統從該使用者未看過的 Video 選出的 Daily Recommendation。選法看似隨機，但同一使用者同一天固定、隔天才換。
+當天沒有 admin 挑選時，系統從該使用者未看過的 Video 隨機選出的 Daily Recommendation；每次載入重抽。
 
 **Up Next**（接著看）:
 播放頁隨機列出的其他 Video；**不是**推薦，不含任何個人化。

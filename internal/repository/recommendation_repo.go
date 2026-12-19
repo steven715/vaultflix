@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -17,16 +18,18 @@ import (
 // Create returns model.ErrConflict when the same video+date combination already exists.
 // Delete returns model.ErrNotFound when the recommendation does not exist.
 // ListFallback returns up to limit videos the user has not completed watching,
-// in an order that looks random but is fixed for the user and date: the same
-// day always gives the same list (a smaller limit gives its prefix), the next
-// day another.
+// in random order: every call draws again.
+// PickForDay returns one video the user has not completed watching, fixed for
+// the user and date (the same day always gives the same one, the next day
+// usually another), or model.ErrNotFound when there is none.
 // UpdateSortOrder returns model.ErrNotFound when the recommendation does not exist.
 type RecommendationRepository interface {
 	ListByDate(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error)
 	Create(ctx context.Context, rec *model.DailyRecommendation) error
 	UpdateSortOrder(ctx context.Context, id string, sortOrder int) error
 	Delete(ctx context.Context, id string) error
-	ListFallback(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error)
+	ListFallback(ctx context.Context, userID string, limit int) ([]model.Video, error)
+	PickForDay(ctx context.Context, userID string, date time.Time) (*model.Video, error)
 }
 
 const queryListRecommendationsByDate = `
@@ -53,15 +56,24 @@ const queryDeleteRecommendation = `
     DELETE FROM daily_recommendations WHERE id = $1
 `
 
-// queryListFallback orders by a hash of (video, user, day) rather than
-// RANDOM(), so reloading the page the same day keeps the same Fallback.
 const queryListFallback = `
     SELECT ` + videoColumns + `
     FROM videos v
     LEFT JOIN watch_history wh ON wh.video_id = v.id AND wh.user_id = $1
     WHERE wh.id IS NULL OR wh.completed = FALSE
+    ORDER BY RANDOM()
+    LIMIT $2
+`
+
+// queryPickForDay orders by a hash of (video, user, day) rather than RANDOM(),
+// so reloading the page the same day keeps the same pick.
+const queryPickForDay = `
+    SELECT ` + videoColumns + `
+    FROM videos v
+    LEFT JOIN watch_history wh ON wh.video_id = v.id AND wh.user_id = $1
+    WHERE wh.id IS NULL OR wh.completed = FALSE
     ORDER BY MD5(v.id::TEXT || $1::TEXT || $2::TEXT), v.id
-    LIMIT $3
+    LIMIT 1
 `
 
 type recommendationRepository struct {
@@ -135,15 +147,26 @@ func (r *recommendationRepository) Delete(ctx context.Context, id string) error 
 	return nil
 }
 
-func (r *recommendationRepository) ListFallback(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
-	day := date.Format("2006-01-02")
-	rows, err := r.pool.Query(ctx, queryListFallback, userID, day, limit)
+func (r *recommendationRepository) ListFallback(ctx context.Context, userID string, limit int) ([]model.Video, error) {
+	rows, err := r.pool.Query(ctx, queryListFallback, userID, limit)
 	if err != nil {
-		return nil, fmt.Errorf("list fallback recommendations for %s: %w", day, err)
+		return nil, fmt.Errorf("list fallback recommendations: %w", err)
 	}
 	videos, err := collectVideos(rows)
 	if err != nil {
-		return nil, fmt.Errorf("list fallback recommendations for %s: %w", day, err)
+		return nil, fmt.Errorf("list fallback recommendations: %w", err)
 	}
 	return videos, nil
+}
+
+func (r *recommendationRepository) PickForDay(ctx context.Context, userID string, date time.Time) (*model.Video, error) {
+	day := date.Format("2006-01-02")
+	v, err := scanVideo(r.pool.QueryRow(ctx, queryPickForDay, userID, day))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("pick video for %s: %w", day, model.ErrNotFound)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("pick video for %s: %w", day, err)
+	}
+	return &v, nil
 }

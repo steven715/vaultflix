@@ -27,7 +27,7 @@ func TestAPIRoutes_ViewerPermissions(t *testing.T) {
 		"DELETE /watch-history",
 		"GET /favorites",
 		"GET /me",
-		"GET /recommendations/today",
+		"GET /recommendations/today", "GET /recommendations/today/hero",
 		"GET /tags",
 		"GET /videos",
 		"GET /videos/:id",
