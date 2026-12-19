@@ -19,11 +19,11 @@ Run `task verify` from the repo root before pushing. It runs the same checks tog
 
 | Path | Contents |
 |---|---|
-| `src/api/` | axios client (unwraps `{data}` in one interceptor) and one module per resource |
+| `src/api/` | axios client (unwraps `{data}` in one interceptor), one module per resource, and `ErrorCode` (kept in sync with the backend by a test) |
 | `src/pages/`, `src/pages/admin/` | Route-level pages; admin pages render inside `AdminLayout` |
 | `src/components/`, `src/components/admin/` | Shared UI; admin-only components live in `admin/` |
 | `src/hooks/` | Data hooks (`useRemoteResource`, `usePagedList`, `useJob`, `useStreamSource`, …) |
 | `src/lib/` | Framework-free logic with unit tests: Stream Source and HLS error classification, Job progress, dates, clipboard |
 | `src/contexts/` | Auth, Toast and WebSocket providers (context and provider in separate files) |
-| `src/types/` | API types, mirroring the backend models and `ErrorCode` |
+| `src/types/` | API types, mirroring the backend models |
 | `src/test/` | Test helpers: `renderWithRouter`, `wsHarness`, global setup |
