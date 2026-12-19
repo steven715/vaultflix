@@ -7,8 +7,9 @@ import { formatDuration } from '../utils/format'
 import { posterGradient } from '../lib/posterGradient'
 import { PlayIcon, HeartIcon } from './icons'
 
-// BrowseHero is the full-bleed featured banner at the top of the browse page.
-export default function BrowseHero({ video }: { video: VideoWithTags }) {
+// BrowseHero is the full-bleed banner at the top of the browse page, featuring
+// today's first Daily Recommendation. label is 今日推薦 or 為你推薦 (Fallback).
+export default function BrowseHero({ video, label }: { video: VideoWithTags; label: string }) {
   const navigate = useNavigate()
   const toast = useToast()
   const [saving, setSaving] = useState(false)
@@ -44,7 +45,7 @@ export default function BrowseHero({ video }: { video: VideoWithTags }) {
         <div className="mx-auto w-full max-w-[1360px] px-4 pb-12 sm:px-6 lg:px-10">
           <div className="max-w-[560px] animate-fade-up">
             <span className="inline-block rounded-pill bg-accent px-3 py-1 text-xs font-bold text-accent-ink">
-              今日精選
+              {label}
             </span>
             <h1 className="mt-4 font-display text-4xl font-extrabold leading-[1.05] tracking-tight text-cream md:text-[56px]">
               {video.title}

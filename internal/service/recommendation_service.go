@@ -11,7 +11,8 @@ import (
 )
 
 // RecommendationService defines the contract for daily recommendation business logic.
-// GetToday returns manual recommendations if available, otherwise falls back to random unwatched videos.
+// GetToday returns manual recommendations if available, otherwise the Fallback:
+// unwatched videos in an order fixed for the user and date.
 // Create returns a wrapped error containing model.ErrNotFound if the video does not exist,
 // or model.ErrConflict if the same video+date already exists.
 // Delete returns a wrapped error containing model.ErrNotFound if the recommendation does not exist.
@@ -67,10 +68,10 @@ func (s *recommendationService) GetToday(ctx context.Context, userID string, dat
 		return items, nil
 	}
 
-	// Fallback to random unwatched videos
-	videos, err := s.recRepo.GetRandomUnwatched(ctx, userID, fallbackCount)
+	// Fallback Recommendation: unwatched videos, fixed for this user and day.
+	videos, err := s.recRepo.ListFallback(ctx, userID, date, fallbackCount)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get random unwatched videos: %w", err)
+		return nil, fmt.Errorf("get fallback recommendations: %w", err)
 	}
 
 	items := make([]model.RecommendationItem, len(videos))
