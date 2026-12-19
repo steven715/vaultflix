@@ -18,6 +18,7 @@ ffmpeg CLI 的 input seek（`-ss` 在 `-i` 前）落點**不保證**等於請求
 任何「切出的內容必須與宣告的時間區間一致」的功能（HLS 分段、預覽剪輯），規則是：
 
 - **input seek 只當粗跳**：刻意把 `-ss` 往前退一段（如 1s），只要求落點 ≤ 目標
+- **落點也可能晚於目標**：wmv2（ASF）的 input seek 固定落在目標後一個 GOP（8–12s），1s 的回退不夠，trim 會裁掉該有的幀、甚至留下空檔。所以產物驗證判定「起點太晚或整段是空的」時，要加大回退重試（transcode 依 `transcodeBackoffs` 試 1 → 30 → 120s），不要直接回 error；一般檔案第一次就通過，不多付成本
 - **精準邊界交給只在 keyframe 切檔的機制**（segment muxer `-segment_time 0` + `-copyts`），從輸出端依絕對時間挑出目標區間 —— 不要用 output 端 `-ss`/`-t` 裁 `-c copy` 的流（以 dts 比對且等 keyframe，會把目標 GOP 整個丟掉）
 - 產生後驗證：選中分片的起點與目標不符時回 error，寧可 500 也不送出錯位內容
 - **轉碼時邊界用 `trim` / `atrim` filter 裁定**（`internal/streaming/transcode_generator.go`）：轉碼會解出每一幀，搭配 `-copyts` 時 filter 看到的是來源的絕對 pts，裁出 `[start, end)` 後 x264 的第一幀必是 keyframe，段首自然落在 start。不要用 output 端 `-ss` / `-t` / `-to`：即使有 `-copyts`，它們也會把輸出時間軸 rebase 回 0，每一段都從 0 起算
