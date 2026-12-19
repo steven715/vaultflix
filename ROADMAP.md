@@ -68,7 +68,7 @@
   - **現狀**：目錄層已分離（`pages/admin/`、`components/admin/`、`api/admin.ts`），共用 AuthContext、types、utils、API client interceptor
   - **重要性**：開發速度
   - **原觸發條件**（任一滿足即啟動）：Admin 頁面 ≥ 5 頁 ✅／發生第 2 次因共用元件改動導致另一端非預期 side effect／Admin 需要獨立的認證流程或部署節奏
-  - **下一步**：先做前置步驟 lazy loading code splitting（`web/src` 目前沒有任何 `lazy(`，成本低，立即減少 client bundle），再評估是否真的拆 repo
+  - **前置步驟已完成（2026-12-19）**：路由層 lazy loading，首頁入口 JS 985 kB → 369 kB（gzip 301 → 120 kB），admin 頁與 hls.js 不再進入口 bundle。拆 repo 仍待上列觸發條件；「敏感度劃分」不能靠 code splitting 達成（chunk 仍公開）
 
 ---
 
