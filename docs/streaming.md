@@ -2,6 +2,7 @@
 
 > 2026-08 從「remux 播放斷斷續續」的除錯討論中沉澱。涵蓋：播放路徑分流、容器與編碼的區別、
 > 緩衝策略的歸屬、串流策略光譜（對照 YouTube / Jellyfin）、規模前提與瓶頸分析。
+> 寫 ffmpeg/ffprobe 程式的規則在 [conventions/ffmpeg.md](conventions/ffmpeg.md)。
 > 場景定位的正式決策見 [ADR-0009](adr/0009-jellyfin-scale-on-the-fly-streaming.md)。
 
 ---
@@ -57,7 +58,7 @@ HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/s
 
 分層原則（對照 YouTube/Netflix 的做法）：**緩衝的執行必然在各平台播放器裡；
 緩衝的策略參數是業務邏輯，應集中管理、由伺服器下發**。對本專案即：緩衝參數不寫死在前端，
-走「執行期可調性原則」（CLAUDE.md）由後端 playback config 提供 —— 未來有第二種客戶端時共用同一份。
+走「執行期可調性原則」（[backend-design.md](conventions/backend-design.md)）由後端 playback config 提供 —— 未來有第二種客戶端時共用同一份。
 
 平台注意事項：
 - hls.js 不是 PC 專屬 —— 前提是 MSE，Android Chrome/PWA 完全支援，M/PC 走同一條路徑同一套參數。
@@ -125,32 +126,4 @@ HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/s
 
 ## 6. FFmpeg 媒體處理規範
 
-> 動 `internal/streaming/` 或任何呼叫 ffmpeg/ffprobe 的程式前先讀。
-
-### 從檔案推導資料一律經 `MediaProcessor`
-
-Media Info、Thumbnail、Preview 的產生只能呼叫 `service.MediaProcessor`（`ProbeMediaInfo` / `MakeThumbnail` / `MakePreview`），不在 Import 或 Backfill 裡直接 `exec` ffprobe/ffmpeg。它擁有 ffprobe 解析、MIME 規則、暫存檔清理、object key 與上傳；碰 `exec` 的只有它的 `mediaTool` port 的正式 adapter（`FFmpegTool`，Preview 剪輯細節在它呼叫的 `preview_clip.go`），測試換成 `mock.MediaTool`。串流專用的 keyframe 探測與 HLS Segment 切割留在 `internal/streaming`，各有自己的 seam。
-
-### Keyframe Index 何時建立，只由 `KeyframeService` 決定
-
-產生或改變 Video Play Mode 依據（容器、codec）的 Job 項目，完成後呼叫 `KeyframeService.EnsureIndex(ctx, video, absPath)`，不自己判斷「走不走 HLS」：direct 時它是 no-op，remux 與 transcode 都會建索引。目前呼叫者是 Import、Codec Backfill、Keyframe Backfill，都在 Media Lane 的項目內**同步**執行，所以探測與其他 ffmpeg 工作一樣一次只跑一個（ADR-0014）。Import 與 Codec Backfill 的主要產物（Video、codec）已寫入，建立失敗只記 warn、不讓項目失敗（Keyframe Backfill 則算失敗）：播放時 `LookupOrProbe` 會再觸發探測（唯一的非同步路徑，per-video 去重）；但檔案本身無法建立索引（ffprobe 失敗、找不到 keyframe）時，`KeyframeService` 會記住 10 分鐘，冷卻期內播放直接回 422、不重探。新增會改變 Play Mode 的流程時，比照呼叫 `EnsureIndex`，不要另開 goroutine。
-
-### Input seek 落點不可信，邊界在輸出端裁定
-
-ffmpeg CLI 的 input seek（`-ss` 在 `-i` 前）落點**不保證**等於請求的時間：對含 B-frames 的輸入（`video_delay > 0`）它會把目標自動減 3/23s（dts heuristic），在 mkv 上因此系統性落到前一個 keyframe。這不是浮點精度問題，加 epsilon 無效。
-
-任何「切出的內容必須與宣告的時間區間一致」的功能（HLS 分段、預覽剪輯），規則是：
-
-- **input seek 只當粗跳**：刻意把 `-ss` 往前退一段（如 1s），只要求落點 ≤ 目標
-- **精準邊界交給只在 keyframe 切檔的機制**（segment muxer `-segment_time 0` + `-copyts`），從輸出端依絕對時間挑出目標區間 —— 不要用 output 端 `-ss`/`-t` 裁 `-c copy` 的流（以 dts 比對且等 keyframe，會把目標 GOP 整個丟掉）
-- 產生後驗證：選中分片的起點與目標不符時回 error，寧可 500 也不送出錯位內容
-- **轉碼時邊界用 `trim` / `atrim` filter 裁定**（`internal/streaming/transcode_generator.go`）：轉碼會解出每一幀，搭配 `-copyts` 時 filter 看到的是來源的絕對 pts，裁出 `[start, end)` 後 x264 的第一幀必是 keyframe，段首自然落在 start。不要用 output 端 `-ss` / `-t` / `-to`：即使有 `-copyts`，它們也會把輸出時間軸 rebase 回 0，每一段都從 0 起算
-- **轉碼產生後也要驗證**：trim 裁不到任何幀時 ffmpeg 照樣 exit 0、留下空檔，所以 `FFmpegTranscodeGenerator` 會用 ffprobe 讀輸出的首個 video 封包，空的或晚於 start 就回 error
-- **已知限制：`start_time` 不是 0 的來源**（mpegts 等）。keyframe pts 是絕對時間，但 `ProbeKeyframes` 的總長是相對的 format duration，`GroupSegments` 又強制段 0 從 0 起算，manifest 會對不上內容。remux 與 transcode 對這類檔案都會回 error，不會送出錯位內容。2026-12-13 核實片庫 213 部非 direct 影片沒有任何一部 `start_time` > 0.5s，真的出現時要改的是 keyframe 索引的時間軸模型，不是 Segment Generator
-- **段 0 會整段往後平移數十毫秒**：t=0 附近 x264 B-frames 與 AAC priming 產生負的 dts，mpegts muxer 把整段平移。影音一起移、不影響同步，remux 與 transcode 都有，hls.js 能吸收。測試對段 0 放寬容差，其他段維持嚴格
-
-### 內容對齊要測產物，不是測參數
-
-時間對齊類功能的測試必須用 ffprobe 斷言**產物內容**（首 pts、keyframe 分佈、是否越界），只斷言指令參數或 exit code 擋不住 demuxer 行為差異。fixture 必須含 B-frames（`-bf 2`）—— 無 B-frames 的合成檔觸發不了 dts heuristic，重現不了落點偏移。
-
-ffmpeg 相依的 Go 測試在 host 無 ffmpeg 時 `t.Skip`，由 `task test-integration` 在 api 容器內執行（與生產同版本 ffmpeg）補上 gate。
+已移至 [docs/conventions/ffmpeg.md](conventions/ffmpeg.md)（程式碼註解中的「streaming.md §6」指的就是它）。

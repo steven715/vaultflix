@@ -20,13 +20,19 @@ Vaultflix 是 Go + React 的個人影片管理與串流平台。影片保留在�
 |---|---|
 | 動 `web/src/`（React 元件、hooks、vitest 測試） | [`docs/conventions/frontend.md`](docs/conventions/frontend.md) —— Response 契約、重試上限、useEffect、假時鐘測試、flaky 判斷、同路徑 refetch、具名導航 |
 | 動 `internal/websocket/` 或 `web/src/hooks/useWebSocket.ts` | [`docs/conventions/websocket.md`](docs/conventions/websocket.md) —— Hub、訊息協議、重連、onclose 世代 |
-| 動 `internal/streaming/`、Play Mode、任何呼叫 ffmpeg/ffprobe 的程式 | [`docs/streaming.md`](docs/streaming.md) —— 播放路徑、規模前提、§6 FFmpeg seek 與產物測試 |
+| 動 `internal/streaming/`、Play Mode、播放器的 Stream Source | [`docs/streaming.md`](docs/streaming.md) —— 三條播放路徑、HLS 錯誤碼語意、緩衝策略、規模前提 |
+| 寫任何呼叫 ffmpeg/ffprobe 的程式（含 `MediaProcessor`、Keyframe Index） | [`docs/conventions/ffmpeg.md`](docs/conventions/ffmpeg.md) —— input seek 落點、輸出端裁邊界、測產物不測參數 |
 | 動 `docker-compose*.yml`、`Dockerfile*`、`nginx/`、部署流程、影片掛載 | [`docs/conventions/docker.md`](docs/conventions/docker.md) —— 不可變 nginx image、磁碟掛載、compose 疊加陷阱 |
 | 產生給瀏覽器的 URL、新增設定參數、處理使用者可控的檔案路徑、下載外部資源 | [`docs/conventions/backend-design.md`](docs/conventions/backend-design.md) —— URL 消費者、執行期可調性、路徑安全 |
 | 用瀏覽器重現前端 / 串流問題、驗證 UI | [`docs/conventions/browser-debugging.md`](docs/conventions/browser-debugging.md) —— Chrome DevTools MCP 用法與限制 |
 | 做出難以逆轉、有真實取捨的架構決策 | [`docs/adr/`](docs/adr/README.md) —— 先讀相關 ADR；新決策寫新 ADR |
 
-修完 bug 後把教訓寫成**正向規則**，放進上表對應的主題文件（沒有合適的就新開一份並在此表加一列），不要直接堆進本檔。
+文件各有歸處：
+
+- 修完 bug 的教訓 → 寫成**正向規則**，放進上表對應的主題文件（沒有合適的就新開一份並在此表加一列），本檔只放索引與跨主題的硬規則
+- 架構決策 → `docs/adr/` 新 ADR；舊 ADR 不改寫，用新 ADR supersede
+- 功能的設計 spec / 實作計畫 → 工作文件，不進 repo；merge 時把耐久的決策萃取成 ADR
+- 待辦與觸發條件 → `ROADMAP.md`；端點 → `docs/api.md`；術語 → `GLOSSARY.md`
 
 ---
 
@@ -88,13 +94,12 @@ Handler → Service → Repository，各層職責：
 
 | 指令 | 用途 | 跑在哪 |
 |---|---|---|
-| `task verify` | 快層 gate（= `test-fast`：go vet + golangci-lint + go test + web tsc / eslint / vitest；逐測試結果寫到 `.cockpit/last-run/`） | 原生 |
-| `task lint` | 只跑 lint（已含在 `verify` 內） | 原生 |
+| `task verify` | 快層 gate（go vet + golangci-lint + go test + web tsc / eslint / vitest；逐測試結果寫到 `.cockpit/last-run/`） | 原生 |
 | `task test-integration` | 乾淨全棧 + fixture 跑 `scripts/test_all.sh` | Docker |
-| `task test-full` | `test-fast` + `test-integration` | Docker |
-| `task up` / `task down` / `task logs` | build 並起 / 停 / 看唯一的執行 stack（改 code 後重跑 `task up`；自動疊 `docker-compose.media.yml`） | Docker |
-| `task reset-admin-password` | admin 密碼重設為 `.env` 的 `ADMIN_DEFAULT_PASSWORD` | Docker |
+| `task up` | build 並起唯一的執行 stack（改 code 後重跑；自動疊 `docker-compose.media.yml`，不要用裸 `docker compose up`） | Docker |
 | `task record -- <指令>` | 跑指令並在 `.cockpit/evidence/` 留證據包（例：`task record -- task test-integration`） | 依指令 |
+
+其他 target（`down`、`logs`、`test-full`、`reset-admin-password`…）見 `task --list`。
 
 **Done-condition**：`task verify` 綠 + PR 的 CI 綠。改到 import / 影片掃描 / 串流，另需用 `task record -- task test-integration` 跑出綠的整合測試（哪些路徑算數見 [`docs/agents/cockpit.json`](docs/agents/cockpit.json) 的 `integration_required_when_changed`）。**回報「完成」前，證據包要是綠的；沒有證據包的完成不算完成。**
 

@@ -4,7 +4,7 @@ All endpoints live under `/api` and require a valid JWT, except `POST /api/auth/
 `POST /api/auth/login`, and `GET /health` (unauthenticated, used by the Docker healthcheck).
 The token is read from the `Authorization: Bearer <token>` header, falling back to a `?token=`
 query parameter for contexts that cannot set headers (`<video src>`, WebSocket upgrade).
-Role enforcement comes from the route table in [`cmd/server/routes.go`](../cmd/server/routes.go): admin may call every route, viewer only the routes marked for it, and a stream token only the stream routes for its own Video (ADR-0013).
+Every role below is enforced by the route table in [`cmd/server/routes.go`](../cmd/server/routes.go): admin may call every route, viewer only the routes marked for it, and a stream token only the stream routes for its own Video (ADR-0013).
 
 ## Authentication
 
@@ -12,7 +12,7 @@ Role enforcement comes from the route table in [`cmd/server/routes.go`](../cmd/s
 |--------|------|-------------|------|
 | POST | `/api/auth/register` | Register a new account | Public |
 | POST | `/api/auth/login` | Login, returns JWT token | Public |
-| GET | `/api/me` | Get current user info | Any |
+| GET | `/api/me` | Get current user info | viewer+ |
 | GET | `/api/videos/:id/stream-token` | Issue a short-lived token scoped to one video and to the streaming routes | viewer+ |
 
 ## Videos
@@ -24,7 +24,6 @@ Role enforcement comes from the route table in [`cmd/server/routes.go`](../cmd/s
 | GET | `/api/videos/:id/stream` | Stream bytes (HTTP Range; X-Accel-Redirect in production; 409 `source_unavailable` when the Media Source is disabled) | viewer+ |
 | GET | `/api/videos/:id/hls/index.m3u8` | HLS playlist for `remux` play mode (other modes → 404; 409 `source_unavailable` when the Media Source is disabled; 503 `stream_not_ready` — and only that — while the Keyframe Index is probed) | viewer+ |
 | GET | `/api/videos/:id/hls/:segment` | HLS Segment (ffmpeg-generated, disk-cached; same 404/409/503 rules as the playlist) | viewer+ |
-| POST | `/api/videos/import` | Import videos from a mounted directory | admin |
 | PUT | `/api/videos/:id` | Update video metadata | admin |
 | DELETE | `/api/videos/:id` | Delete video (DB + MinIO) | admin |
 
@@ -120,9 +119,9 @@ Role enforcement comes from the route table in [`cmd/server/routes.go`](../cmd/s
 
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
-| GET | `/api/ws` | WebSocket connection (import progress, notifications) | Any |
+| GET | `/api/ws` | WebSocket connection (Job progress, notifications; message protocol in [conventions/websocket.md](conventions/websocket.md)) | viewer+ |
 
 For full request/response details, see the handler source code in [`internal/handler/`](../internal/handler/)
-and the route table in [`cmd/server/main.go`](../cmd/server/main.go).
+and the route table in [`cmd/server/routes.go`](../cmd/server/routes.go) (the public `register` / `login` / `/health` routes are registered in `cmd/server/main.go`).
 
 > Domain vocabulary (Media Source, Import Job, Enrichment, Metadata Suggestion, Play Mode…) is defined in [GLOSSARY.md](../GLOSSARY.md).

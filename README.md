@@ -42,13 +42,13 @@ React SPA (localhost:3000)
 - **Media Source Management**: Admin UI for managing media sources (CRUD) with real-time import progress
 - **Watch History**: Track watch progress and resume via Continue Watching
 - **Favorites**: Bookmark videos for quick access
-- **Daily Recommendations**: Admin-curated videos per day, falling back to random unwatched videos when none are set
+- **Daily Recommendations**: Admin-curated picks per day. Without picks, the home-page hero is one unwatched video fixed for the day and the rest are drawn at random
 - **User Management**: Admin UI for user CRUD, enable/disable, password reset
 - **Enrichment**: Scrapers look up external sites by video code and store results as Metadata Suggestions for admin accept/reject (never auto-applied), including batch jobs with cancel support
 - **Analytics**: Admin dashboard over watch sessions and playback telemetry (time-to-first-frame, stalls, watch time)
 - **Backfill Jobs**: Regenerate previews and probe codecs / keyframes across the existing library
 - **PWA**: Installable frontend with service-worker caching and an in-app update prompt
-- **WebSocket**: Real-time import progress notifications
+- **WebSocket**: Real-time Job progress (Import, Backfill) pushed to the admin UI
 - **React Frontend**: Login, browse, player, and admin pages with responsive dark theme
 
 What's next lives in [ROADMAP.md](ROADMAP.md). Domain vocabulary used throughout the code and docs is defined in [GLOSSARY.md](GLOSSARY.md).
@@ -140,7 +140,7 @@ This automatically:
 - Starts PostgreSQL and MinIO
 - Creates MinIO buckets (`vaultflix-thumbnails`, `vaultflix-previews`)
 - Runs database migrations
-- Builds the dev API image (golang toolchain + ffmpeg baked into a layer) and starts the Go API server
+- Builds the API image (compiled Go binary + ffmpeg on Alpine) and starts the API server
 - Builds and starts the React frontend via Nginx
 
 ### 4. Log in
@@ -149,11 +149,11 @@ Open **http://localhost:3000** in your browser. Log in with the admin credential
 
 ### 5. Add media sources and import videos
 
-Open **http://localhost:3000**, log in as admin, then navigate to **媒體來源** (Media Sources) in the top navigation bar.
+Open **http://localhost:3000/admin/media-sources** as admin (sidebar: **來源**).
 
-1. Click **+ 新增來源** to add a media source (e.g., label: "D槽影片", path: `/mnt/host/D/Videos`)
-2. Click **掃描匯入** on the source card to start importing
-3. Watch the real-time progress bar as videos are scanned, metadata extracted, and thumbnails generated
+1. Click **+ 新增來源** to add a Media Source (e.g. name: "D槽影片", path: `/mnt/host/D/Videos`)
+2. Click **匯入** on the source to start an Import Job
+3. Watch the real-time progress as files are probed, thumbnails and previews generated
 
 ### 6. Browse and play
 
@@ -183,7 +183,8 @@ See [`.env.example`](.env.example) for a complete template.
 | `VIDEO_XACCEL_PREFIX` | | nginx internal location for X-Accel byte serving (e.g. `/internal-video/`); empty (default) makes the API serve bytes itself via `http.ServeFile` |
 | `STREAM_TOKEN_EXPIRY_MINUTES` | | Scoped stream-token lifetime in minutes (default: `60`) |
 | `TRANSCODE_CACHE_DIR` | | HLS segment cache directory inside the container (default: `/var/cache/vaultflix/transcode`) |
-| `TRANSCODE_CACHE_MAX_BYTES` | | HLS segment cache size cap (default: 20 GiB) |
+| `TRANSCODE_CACHE_MAX_BYTES` | | HLS segment cache size cap, split between the remux and transcode caches (default: 20 GiB) |
+| `TRANSCODE_MAX_CONCURRENT` | | Max concurrent transcode segments; extra requests wait for a slot instead of failing (default: `2`) |
 | `ENRICH_HTTP_TIMEOUT` | | Metadata scraper HTTP timeout (default: `15s`) |
 | `ENRICH_USER_AGENT` | | User-Agent sent by the metadata scraper (default: `Vaultflix/1.0`) |
 | `ENRICH_JAVBUS_COOKIE` | | Cookie header sent by the JavBus scraper (age gate) |
@@ -194,42 +195,41 @@ See [`.env.example`](.env.example) for a complete template.
 
 ```
 vaultflix/
-├── cmd/server/             # Application entrypoint (main.go, routes.go route table, admin_reset.go)
+├── cmd/server/             # Entrypoint: main.go, routes.go (route table + Roles), admin_reset.go
 ├── internal/
 │   ├── config/             # Environment-based configuration
-│   ├── handler/            # HTTP handlers (Gin)
-│   ├── middleware/         # JWT auth, active-user, route guard (Role + Token Scope)
-│   ├── model/              # Domain models and shared errors
-│   ├── repository/         # PostgreSQL data access layer
-│   ├── service/            # Business logic layer
-│   ├── streaming/          # HLS manifest, ffmpeg segment generation, segment cache
-│   ├── scraper/            # External metadata scrapers (enrichment suggestions)
-│   ├── websocket/          # Hub + Notifier interface (real-time progress)
-│   └── mock/               # Hand-written mock structs for testing
-├── migrations/             # SQL migration files (up/down pairs)
-├── scripts/                # Integration test scripts (test_all.sh)
-├── nginx/
-│   ├── Dockerfile          # Multi-stage build: Node (builds web/) -> Nginx
-│   └── nginx.conf          # Reverse proxy, SPA routing, X-Accel internal location
-├── web/                    # React frontend (Vite + TypeScript)
-│   └── src/
-│       ├── api/            # Axios API client and service functions
-│       ├── components/     # Reusable UI components (incl. admin/)
-│       ├── contexts/       # React contexts (auth state)
-│       ├── hooks/          # Custom hooks (WebSocket, playback stats)
-│       ├── pages/          # Page components (Login, Browse, Player, admin/)
-│       └── types/          # TypeScript type definitions
-├── docs/                   # api.md, streaming.md, conventions/ (topic rules), adr/
+│   ├── handler/            # HTTP handlers (Gin); errors.go maps domain errors to status codes
+│   ├── middleware/         # JWT auth, active-user check, route guard (Role + Token Scope)
+│   ├── model/              # Domain models, sentinel errors, error codes
+│   ├── repository/         # PostgreSQL data access (tested against real Postgres, ADR-0012)
+│   ├── service/            # Business logic, Job Lanes, MediaProcessor (ffmpeg/ffprobe)
+│   ├── streaming/          # HLS manifest, keyframe probing, segment generation and caches
+│   ├── scraper/            # External metadata scrapers (Metadata Suggestions); avid/ extracts video codes
+│   ├── websocket/          # Hub + Notifier interface (real-time Job progress)
+│   └── mock/               # Hand-written mocks for tests
+├── migrations/             # SQL migrations (NNN_*.up.sql / .down.sql)
+├── web/                    # React SPA (see web/README.md)
+├── nginx/                  # nginx image: builds web/, reverse proxy, X-Accel internal location
+├── scripts/
+│   ├── test_*.sh           # Integration tests (test_all.sh runs them all)
+│   ├── cockpit/            # Evidence packs for `task record` and the Stop hook
+│   └── hooks/              # Claude Code hooks (verify before push)
+├── docs/
+│   ├── api.md              # Endpoint reference
+│   ├── streaming.md        # Play Modes, buffering, scale premise
+│   ├── conventions/        # Topic rules (frontend, websocket, ffmpeg, docker, backend design, browser debugging)
+│   ├── adr/                # Architecture Decision Records
+│   └── agents/             # Settings for agent skills (issue tracker, labels, cockpit policy)
 ├── .ci/fixtures/           # Host-independent media fixtures for integration tests
-├── Dockerfile              # API image (compiled binary; `dev` stage = toolchain for tests)
+├── Dockerfile              # API image (`dev` stage = toolchain for tests, final = compiled binary)
 ├── docker-compose.yml      # The stack (run via `task up`)
 ├── docker-compose.test.yml # Integration-test overrides
 ├── docker-compose.media.yml.example  # Per-machine video mounts (copy, don't edit the base)
 ├── Taskfile.yml            # Single entry point for build / test / deploy
-├── CLAUDE.md               # Development conventions and coding standards
+├── CLAUDE.md               # Development conventions (read by Claude Code every session)
 ├── GLOSSARY.md             # Domain glossary (canonical terms)
-├── .mcp.json               # Chrome DevTools MCP for browser debugging
-└── ROADMAP.md              # Planned features and tech-debt backlog
+├── ROADMAP.md              # Planned work, tech-debt backlog, trigger conditions
+└── .mcp.json               # Chrome DevTools MCP for browser debugging
 ```
 
 ## Development
@@ -256,7 +256,7 @@ Everything goes through `task` — the same targets run on your machine and in C
 no "CI does it differently". See [`Taskfile.yml`](Taskfile.yml) for the full list.
 
 ```bash
-# Fast gate (native): go vet + gofmt + go test + tsc + eslint + vitest
+# Fast gate (native): go vet + golangci-lint + go test + tsc + eslint + vitest
 # This is what the Stop hook runs; it must be green before pushing.
 task verify
 
@@ -274,7 +274,7 @@ on which disks your host happens to have.
 
 ### Database migrations
 
-Migrations run automatically on `docker compose up`. To run manually:
+Migrations run automatically on `task up` (the `migrate` service). To run them by hand:
 
 ```bash
 # Apply all pending migrations

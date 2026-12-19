@@ -7,7 +7,7 @@ Short, **immutable** notes capturing *why* a non-obvious architectural choice wa
 - One decision per file: `NNNN-kebab-title.md`.
 - **Append-only.** Don't rewrite a past ADR to match new reality — supersede it with a new ADR and set the old one's status to `Superseded by ADR-NNNN`. This immutability is what keeps ADRs from rotting the way living docs (SPEC, plans) do.
 - Format: Nygard-style — Status, Context, Decision, Alternatives rejected, Consequences.
-- These were distilled from per-feature design/plan docs that were then removed; the full history remains in git. For new features, capture the durable decision here on merge — the working plan itself is ephemeral.
+- Per-feature design specs and implementation plans are working documents: keep them out of the repo (or delete them in the PR that ships the feature), and capture the durable decision here on merge. Earlier specs and plans were distilled this way and removed; the full history remains in git.
 
 ## Index
 
@@ -27,5 +27,6 @@ Short, **immutable** notes capturing *why* a non-obvious architectural choice wa
 | [0012](0012-repository-tests-against-real-postgres.md) | Test repository SQL against the integration stack's real Postgres | Accepted |
 | [0013](0013-route-table-replaces-casbin.md) | One route table declares access; drop Casbin | Accepted |
 | [0014](0014-job-lanes.md) | Jobs run on in-memory Job Lanes that refuse, not queue | Accepted (supersedes 0003) |
+| [0015](0015-viewing-data-three-stores.md) | Keep Watch Progress, Watch Sessions and Playback Telemetry in three separate stores | Accepted |
 
 > Other living docs: [ROADMAP.md](../../ROADMAP.md) (what's next), [README.md](../../README.md) (what's built, how to run it), [GLOSSARY.md](../../GLOSSARY.md) (domain vocabulary).

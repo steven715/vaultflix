@@ -40,7 +40,6 @@ Thumbs.db
 .claude/*
 !.claude/commands/
 !.claude/settings.json
-.superpowers/
 .worktrees/
 
 # Screenshots (debug artifacts)

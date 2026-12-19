@@ -1,73 +1,29 @@
-# React + TypeScript + Vite
+# Vaultflix web
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19 + TypeScript SPA (Vite, Tailwind 4, hls.js). In the running stack it is built into the nginx image (`nginx/Dockerfile`), so `task up` is how changes reach `localhost:3000`.
 
-Currently, two official plugins are available:
+Before changing anything under `src/`, read [`docs/conventions/frontend.md`](../docs/conventions/frontend.md). For WebSocket code, also read [`docs/conventions/websocket.md`](../docs/conventions/websocket.md).
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Commands
 
-## React Compiler
+| Command | What it does |
+|---|---|
+| `npm run dev` | Vite dev server with hot reload. `/api` is proxied to nginx on `localhost:3000`, so start the stack first (`task up`) |
+| `npm test` | vitest (also part of `task verify`) |
+| `npm run lint` | eslint (also part of `task verify`) |
+| `npm run build` | `tsc -b` + production bundle |
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Run `task verify` from the repo root before pushing. It runs the same checks together with the Go side.
 
-## Expanding the ESLint configuration
+## Layout
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+| Path | Contents |
+|---|---|
+| `src/api/` | axios client (unwraps `{data}` in one interceptor), one module per resource, and `ErrorCode` (kept in sync with the backend by a test) |
+| `src/pages/`, `src/pages/admin/` | Route-level pages; admin pages render inside `AdminLayout` |
+| `src/components/`, `src/components/admin/` | Shared UI; admin-only components live in `admin/` |
+| `src/hooks/` | Data hooks (`useRemoteResource`, `usePagedList`, `useJob`, `useStreamSource`, …) |
+| `src/lib/` | Framework-free logic with unit tests: Stream Source and HLS error classification, Job progress, dates, clipboard |
+| `src/contexts/` | Auth, Toast and WebSocket providers (context and provider in separate files) |
+| `src/types/` | API types, mirroring the backend models |
+| `src/test/` | Test helpers: `renderWithRouter`, `wsHarness`, global setup |
