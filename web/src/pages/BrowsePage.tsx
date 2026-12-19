@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { listVideos } from '../api/videos'
+import { listVideos, getVideo } from '../api/videos'
 import { getTodayRecommendations } from '../api/recommendations'
 import { listWatchHistory } from '../api/watchHistory'
-import type { VideoWithTags, RecommendationItem, WatchHistoryItem } from '../types'
+import type { VideoWithTags, VideoDetail, RecommendationItem, WatchHistoryItem } from '../types'
 import AppShell, { Container } from '../components/AppShell'
 import BrowseHero from '../components/BrowseHero'
 import MediaRail from '../components/MediaRail'
@@ -35,6 +35,9 @@ export default function BrowsePage() {
   const [railsKey, setRailsKey] = useState(0)
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const [continueWatching, setContinueWatching] = useState<WatchHistoryItem[]>([])
+  // The Hero is today's first Daily Recommendation, fetched in full for its
+  // Tags and description.
+  const [heroDetail, setHeroDetail] = useState<VideoDetail | null>(null)
 
   const { filter } = params
   const list = usePagedList<VideoWithTags>({
@@ -44,9 +47,13 @@ export default function BrowsePage() {
   })
   const { items: videos, total, totalPages } = list
   const isHome = !query && tagIds.length === 0
-  const showHero = isHome && page === 1 && videos.length > 0
-  const heroVideo = showHero ? videos[0] : null
-  const gridVideos = showHero ? videos.slice(1) : videos
+  const heroVideo = isHome && page === 1 ? heroDetail : null
+  const recLabel = recommendations[0]?.is_fallback ? '為你推薦' : '今日推薦'
+  // The desktop rail leaves out the Hero's Video; the mobile ranking (which
+  // has no Hero) keeps every item.
+  const railRecommendations = heroVideo
+    ? recommendations.filter((rec) => rec.video_id !== heroVideo.id)
+    : recommendations
 
   // Browse rails (recommendations + continue watching) only on the home view.
   // location.key changes on every navigation to "/" — including clicking the
@@ -55,7 +62,12 @@ export default function BrowsePage() {
     if (query) return
     let cancelled = false
     getTodayRecommendations()
-      .then((items) => !cancelled && setRecommendations(items))
+      .then(async (items) => {
+        if (cancelled) return
+        setRecommendations(items)
+        const detail = items.length > 0 ? await getVideo(items[0].video_id) : null
+        if (!cancelled) setHeroDetail(detail)
+      })
       .catch((err) => console.warn('failed to load recommendations', err))
     listWatchHistory(1, 12)
       .then((res) => {
@@ -73,7 +85,7 @@ export default function BrowsePage() {
       {/* Desktop full-bleed hero; mobile uses the magazine layout below */}
       {heroVideo && (
         <div className="hidden md:block">
-          <BrowseHero video={heroVideo} />
+          <BrowseHero video={heroVideo} label={recLabel} />
         </div>
       )}
 
@@ -93,17 +105,19 @@ export default function BrowsePage() {
         {!query && recommendations.length > 0 && (
           <>
             {/* Desktop: horizontal rail */}
-            <div className="hidden md:block">
-              <MediaRail title={recommendations[0].is_fallback ? '為你推薦' : '今日推薦'}>
-                {recommendations.map((rec) => (
-                  <RecommendationCard key={rec.id} rec={rec} />
-                ))}
-              </MediaRail>
-            </div>
+            {railRecommendations.length > 0 && (
+              <div className="hidden md:block">
+                <MediaRail title={recLabel}>
+                  {railRecommendations.map((rec) => (
+                    <RecommendationCard key={rec.id} rec={rec} />
+                  ))}
+                </MediaRail>
+              </div>
+            )}
             {/* Mobile (variant B): numbered editorial ranking */}
             <section className="mb-9 md:hidden">
               <h2 className="mb-4 font-display text-[34px] font-extrabold leading-none tracking-tight text-cream">
-                {recommendations[0].is_fallback ? '為你推薦' : '今日推薦'}
+                {recLabel}
               </h2>
               <MobileRankList items={recommendations} />
             </section>
@@ -169,13 +183,13 @@ export default function BrowsePage() {
             message="無法載入影片，請確認服務是否正常運作"
             onRetry={() => { list.retry(); setRailsKey((k) => k + 1) }}
           />
-        ) : gridVideos.length === 0 ? (
+        ) : videos.length === 0 ? (
           <div className="py-20 text-center text-muted">
             {query || tagIdsParam ? '沒有符合條件的影片' : '尚無影片'}
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-            {gridVideos.map((video) => (
+            {videos.map((video) => (
               <VideoCard key={video.id} video={video} />
             ))}
           </div>

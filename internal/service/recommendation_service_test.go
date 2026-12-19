@@ -72,19 +72,21 @@ func TestGetToday_ManualRecommendations(t *testing.T) {
 	}
 }
 
-func TestGetToday_FallbackToRandom(t *testing.T) {
+func TestGetToday_Fallback(t *testing.T) {
 	videos := []model.Video{
 		{ID: "vid-10", Title: "Random 1", ThumbnailKey: "thumbnails/vid-10.jpg", PreviewKey: "previews/vid-10.mp4", DurationSeconds: 600},
 		{ID: "vid-11", Title: "Random 2", ThumbnailKey: "thumbnails/vid-11.jpg", DurationSeconds: 900},
 	}
 
 	var capturedLimit int
+	var capturedUser string
+	var capturedDate time.Time
 	recRepo := &mock.RecommendationRepository{
 		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
 			return []model.RecommendationWithVideo{}, nil
 		},
-		GetRandomUnwatchedFunc: func(ctx context.Context, userID string, limit int) ([]model.Video, error) {
-			capturedLimit = limit
+		ListFallbackFunc: func(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
+			capturedUser, capturedDate, capturedLimit = userID, date, limit
 			return videos, nil
 		},
 	}
@@ -99,19 +101,21 @@ func TestGetToday_FallbackToRandom(t *testing.T) {
 	}
 
 	svc := NewRecommendationService(recRepo, videoRepo, minioSvc)
-	items, err := svc.GetToday(context.Background(), "user-1", time.Now().Truncate(24*time.Hour), 5)
+	day := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
+	items, err := svc.GetToday(context.Background(), "user-1", day, 5)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if capturedLimit != 5 {
-		t.Errorf("expected fallback limit 5, got %d", capturedLimit)
+	// The Fallback is fixed per user and day, so both must reach the query.
+	if capturedUser != "user-1" || !capturedDate.Equal(day) || capturedLimit != 5 {
+		t.Errorf("ListFallback(user=%q, date=%v, limit=%d), want (user-1, %v, 5)", capturedUser, capturedDate, capturedLimit, day)
 	}
 	if len(items) != 2 {
 		t.Fatalf("expected 2 items, got %d", len(items))
 	}
 	if !items[0].IsFallback {
-		t.Error("expected is_fallback to be true for random recommendations")
+		t.Error("expected is_fallback to be true for Fallback Recommendations")
 	}
 	if items[0].VideoID != "vid-10" {
 		t.Errorf("expected video_id vid-10, got %s", items[0].VideoID)
@@ -129,7 +133,7 @@ func TestGetToday_NoRecommendationsAtAll(t *testing.T) {
 		ListByDateFunc: func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
 			return []model.RecommendationWithVideo{}, nil
 		},
-		GetRandomUnwatchedFunc: func(ctx context.Context, userID string, limit int) ([]model.Video, error) {
+		ListFallbackFunc: func(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
 			return []model.Video{}, nil
 		},
 	}

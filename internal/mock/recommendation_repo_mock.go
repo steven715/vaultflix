@@ -9,11 +9,11 @@ import (
 )
 
 type RecommendationRepository struct {
-	ListByDateFunc         func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error)
-	CreateFunc             func(ctx context.Context, rec *model.DailyRecommendation) error
-	UpdateSortOrderFunc    func(ctx context.Context, id string, sortOrder int) error
-	DeleteFunc             func(ctx context.Context, id string) error
-	GetRandomUnwatchedFunc func(ctx context.Context, userID string, limit int) ([]model.Video, error)
+	ListByDateFunc      func(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error)
+	CreateFunc          func(ctx context.Context, rec *model.DailyRecommendation) error
+	UpdateSortOrderFunc func(ctx context.Context, id string, sortOrder int) error
+	DeleteFunc          func(ctx context.Context, id string) error
+	ListFallbackFunc    func(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error)
 }
 
 func (m *RecommendationRepository) ListByDate(ctx context.Context, date time.Time) ([]model.RecommendationWithVideo, error) {
@@ -44,9 +44,9 @@ func (m *RecommendationRepository) Delete(ctx context.Context, id string) error 
 	return m.DeleteFunc(ctx, id)
 }
 
-func (m *RecommendationRepository) GetRandomUnwatched(ctx context.Context, userID string, limit int) ([]model.Video, error) {
-	if m.GetRandomUnwatchedFunc == nil {
-		return nil, fmt.Errorf("mock: GetRandomUnwatchedFunc not set")
+func (m *RecommendationRepository) ListFallback(ctx context.Context, userID string, date time.Time, limit int) ([]model.Video, error) {
+	if m.ListFallbackFunc == nil {
+		return nil, fmt.Errorf("mock: ListFallbackFunc not set")
 	}
-	return m.GetRandomUnwatchedFunc(ctx, userID, limit)
+	return m.ListFallbackFunc(ctx, userID, date, limit)
 }

@@ -158,8 +158,8 @@ func TestVideoReaders_ReturnCompleteRows(t *testing.T) {
 			vs, err := r.ListMissingCodecs(ctx, 100000)
 			return findIn(vs, w.ID), err
 		}},
-		{"RecommendationRepository.GetRandomUnwatched", nil, func(t *testing.T, _ VideoRepository, w *model.Video) (*model.Video, error) {
-			vs, err := recs.GetRandomUnwatched(ctx, uuid.NewString(), 100000)
+		{"RecommendationRepository.ListFallback", nil, func(t *testing.T, _ VideoRepository, w *model.Video) (*model.Video, error) {
+			vs, err := recs.ListFallback(ctx, uuid.NewString(), time.Now(), 100000)
 			return findIn(vs, w.ID), err
 		}},
 		{"ListKeyframeCandidates", nil, func(t *testing.T, r VideoRepository, w *model.Video) (*model.Video, error) {
