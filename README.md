@@ -357,7 +357,3 @@ runs as part of a normal boot.
 ## Roadmap
 
 See **[ROADMAP.md](ROADMAP.md)** — the single source of truth for planned features, the tech-debt backlog, and architecture-evolution triggers. What's already built is listed under [Features](#features).
-
-## License
-
-MIT — intended license; a `LICENSE` file has not been added to the repo yet.
