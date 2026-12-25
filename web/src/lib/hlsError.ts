@@ -1,6 +1,8 @@
 // hls.js 錯誤分類:manifest / HLS Segment 請求拿到 503(stream_not_ready,
 // Keyframe Index 探測進行中)屬「準備中」可輪詢重試;401 是 Stream Token 過期
-// (segment 網址帶的是載入 manifest 當下的 token),由呼叫端換新 token 後重載;
+// (segment 網址帶的是載入 manifest 當下的 token),由呼叫端換新 token 後重載 ——
+// 不等 fatal:只有一個畫質時 hls.js 會照 fragLoadPolicy.errorRetry 把同一個
+// HLS Segment 重試完(約 32 秒)才標成 fatal,而重試救不了過期的 token;
 // 其他 fatal 錯誤即失敗。
 // 後端保證 503 只用於「準備中」—— Media Source 停用回 409 source_disabled,
 // 檔案無法建立 Keyframe Index 回 422 keyframe_index_failed,兩者都立即失敗不重試。
@@ -18,10 +20,10 @@ export interface HlsErrorDataLike {
 }
 
 export function classifyHlsError(data: HlsErrorDataLike, retryCount: number): HlsErrorAction {
-  if (!data.fatal) return 'ignore'
   const code = data.response?.code
+  if (code === 401) return 'refresh-token'
+  if (!data.fatal) return 'ignore'
   if (code === 503) return retryCount < MAX_PREPARING_RETRIES ? 'retry-preparing' : 'preparing-timeout'
   if (code === 422) return 'index-failed'
-  if (code === 401) return 'refresh-token'
   return 'fatal'
 }
