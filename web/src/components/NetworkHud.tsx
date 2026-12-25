@@ -38,7 +38,7 @@ export default function NetworkHud({ stats }: { stats: PlaybackStats }) {
   const bufferLow = stats.bufferAheadSec != null && stats.bufferAheadSec < 2
 
   return (
-    <div className="pointer-events-none absolute left-2 top-2 z-10 select-none rounded-md bg-black/70 px-3 py-2 font-mono text-xs leading-tight text-gray-200 backdrop-blur-sm">
+    <div className="pointer-events-none absolute right-2 top-2 z-10 select-none rounded-md bg-black/70 px-3 py-2 font-mono text-xs leading-tight text-gray-200 backdrop-blur-sm">
       {/* Main signal: buffer headroom */}
       <div className="flex items-baseline gap-1.5">
         <span

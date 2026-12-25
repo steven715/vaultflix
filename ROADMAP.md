@@ -36,7 +36,7 @@
   - **重要性=體驗層**（最低優先）。
   - **硬約束（之後的改動都要保住）**：Stream Token 進 URL + 換新次數上限、Play Mode 分流（direct 原生 vs remux / transcode 走 hls.js）、Safari HLS unmount cleanup（commit 53aea35）、HUD/遙測整合。這些都在 Stream Source 與既有 hooks，不搬進播放器 lib；`PlayerFrame` 不設定 `<video>` 的 `src`。
   - **剩下**：
-    - [ ] 操作手感：±10 秒按鈕、長按倍速、記住倍速、手機全螢幕轉橫向、全螢幕顯示片名、鎖定畫面控制、快捷鍵秒數統一（需要把 skin 原始碼放進 repo）
+    - [x] 操作手感（2026-12-25）：±10 秒按鈕、長按 2x、記住倍速、全螢幕轉橫向（僅 Android）、全螢幕顯示片名、鎖定畫面／耳機控制（Media Session）、快捷鍵整頁生效且統一為 10 秒。skin 原始碼已放進 repo（`web/src/components/videojs/`）。未在實機手機與 Safari 上驗證。
     - [ ] 自動連播：播完倒數後播 Up Next 的下一部（先用隨機）、結尾畫面、「下一部」按鈕、劇院模式
     - [ ] 皮膚設計 pass：目前只套了強調色、圓角、邊框、字型，表面與文字色仍是 skin 預設
     - [ ] 進度條預覽圖 — 要動後端，見 #116

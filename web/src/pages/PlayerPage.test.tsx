@@ -131,7 +131,7 @@ describe('PlayerPage play_mode', () => {
       .mockResolvedValue(new Response(null, { status: 200 }))
 
     const { container, unmount } = renderPlayer()
-    await screen.findByText('T')
+    await screen.findByRole('heading', { name: 'T' })
     await sessionListening()
     const el = container.querySelector('video') as HTMLVideoElement
     expect(el).toBeTruthy()
@@ -175,7 +175,7 @@ describe('PlayerPage play_mode', () => {
     vi.mocked(videosApi.getVideo).mockResolvedValue({ ...base, play_mode: 'direct', duration_seconds: 6000 } as never)
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }))
     const { container, unmount } = renderPlayer()
-    await screen.findByText('T')
+    await screen.findByRole('heading', { name: 'T' })
     await sessionListening()
     const el = container.querySelector('video') as HTMLVideoElement
     let ct = 0
@@ -200,7 +200,7 @@ describe('PlayerPage play_mode', () => {
     vi.mocked(videosApi.getVideo).mockResolvedValue({ ...base, play_mode: 'direct', duration_seconds: 6000 } as never)
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 200 }))
     const { container, unmount } = renderPlayer()
-    await screen.findByText('T')
+    await screen.findByRole('heading', { name: 'T' })
     await sessionListening()
     const el = container.querySelector('video') as HTMLVideoElement
     let ct = 0
@@ -363,7 +363,7 @@ describe('PlayerPage telemetry', () => {
 
     const { unmount } = renderPlayer()
     // Let the video load and the stats hook mount.
-    await screen.findByText('T')
+    await screen.findByRole('heading', { name: 'T' })
 
     const videoEl = document.querySelector('video') as HTMLVideoElement
     // Simulate first frame + playing so the session has measurable data.

@@ -1,19 +1,23 @@
-import type { CSSProperties, ReactNode, Ref, VideoHTMLAttributes } from 'react'
-import { createPlayer, errorFeature } from '@videojs/react'
+import { useCallback, useRef } from 'react'
+import type { CSSProperties, ReactNode, Ref, SyntheticEvent, VideoHTMLAttributes } from 'react'
+import { createPlayer, errorFeature, orientationLockFeature } from '@videojs/react'
 import { createI18n } from '@videojs/react/i18n'
 import '@videojs/react/i18n/locales/zh-TW/register'
-import { NeutralVideoSkin, Video, videoFeatures } from '@videojs/react/video'
-import '@videojs/react/video/neutral-skin.css'
+import { Video, videoFeatures } from '@videojs/react/video'
+import { VideoSkin } from '@/components/videojs/video/skin'
+import HoldToSpeedUp from '@/components/player/HoldToSpeedUp'
+import MediaSessionBridge from '@/components/player/MediaSessionBridge'
+import { applyPlayerPreferences, rememberPlaybackRate, rememberVolume } from '@/lib/playerPreferences'
 
-// The Stream Source owns playback errors: it refreshes an expired Stream Token
-// and resumes. Video.js' own error dialog would flash during that recovery, so
-// the player runs without the error feature.
+// Media errors belong to the Stream Source: it retries a Stream Token refresh
+// and reports failures through the page. Video.js's own error dialog would pop
+// up in the middle of a refresh that is about to succeed.
 const { Player } = createPlayer({
-  features: videoFeatures.filter((feature) => feature !== errorFeature),
+  features: [...videoFeatures.filter((feature) => feature !== errorFeature), orientationLockFeature],
 })
 
-// No loader: only the zh-TW pack registered above ships. The default provider
-// would emit every locale as a chunk, and the PWA precaches all chunks.
+// No loader: only zh-TW ships. The default provider's loader would make the
+// bundler emit a chunk for every Video.js locale, all of them precached.
 const { I18nProvider } = createI18n()
 
 const skinStyle = {
@@ -25,28 +29,56 @@ const skinStyle = {
   '--media-controls-before-start': 'visible',
 } as CSSProperties
 
-// Only the <video> attributes the page needs. There is no src: the Stream
-// Source sets it through videoRef.
-type VideoProps = Pick<VideoHTMLAttributes<HTMLVideoElement>, 'preload' | 'onLoadedMetadata' | 'onVolumeChange'>
+// The video's `src` is deliberately not accepted: the Stream Source sets it.
+type VideoProps = Pick<VideoHTMLAttributes<HTMLVideoElement>, 'preload'>
 
 interface PlayerFrameProps extends VideoProps {
+  /** The element the Stream Source and the Playback Session drive. */
   videoRef: Ref<HTMLVideoElement>
-  /** Drawn over the picture, also in fullscreen (HUD, "preparing" notice). */
+  /** Shown over the picture in fullscreen and on the lock screen. */
+  title?: string
+  /** Picture for the lock screen's media controls. */
+  artworkUrl?: string
+  /** Layers drawn over the picture, inside the player so fullscreen keeps them. */
   overlay?: ReactNode
 }
 
-// PlayerFrame draws Video.js controls around a plain <video>. Playback itself
-// belongs to the Stream Source, which drives the element through videoRef.
-export default function PlayerFrame({ videoRef, overlay, ...videoProps }: PlayerFrameProps) {
+/**
+ * The player's frame: a plain <video> wrapped in Video.js controls. Playback
+ * itself stays with whoever holds `videoRef`.
+ */
+export default function PlayerFrame({ videoRef, title, artworkUrl, overlay, ...videoProps }: PlayerFrameProps) {
+  // The press-and-hold speed is temporary: it must not become the remembered
+  // speed. Any other speed set meanwhile is the viewer's choice and is kept.
+  const holdRateRef = useRef<number | null>(null)
+  const handleHoldRateChange = useCallback((rate: number | null) => {
+    holdRateRef.current = rate
+  }, [])
+
+  function handleRateChange(e: SyntheticEvent<HTMLVideoElement>) {
+    if (e.currentTarget.playbackRate !== holdRateRef.current) rememberPlaybackRate(e.currentTarget)
+  }
+
   return (
     <I18nProvider locale="zh-TW">
-      <Player>
-        {/* h-auto: the skin's own height: 100% resolves against the stretched
-            flex column on desktop and breaks the 16:9 box. */}
-        <NeutralVideoSkin className="aspect-video h-auto w-full" style={skinStyle}>
-          <Video {...videoProps} ref={videoRef} playsInline fallback={null} />
+      <Player title={title} orientationLockType="auto">
+        <VideoSkin
+          className="aspect-video h-auto w-full select-none [-webkit-touch-callout:none]"
+          style={skinStyle}
+        >
+          <Video
+            {...videoProps}
+            ref={videoRef}
+            playsInline
+            fallback={null}
+            onLoadedMetadata={(e) => applyPlayerPreferences(e.currentTarget)}
+            onVolumeChange={(e) => rememberVolume(e.currentTarget)}
+            onRateChange={handleRateChange}
+          />
           {overlay}
-        </NeutralVideoSkin>
+          <HoldToSpeedUp onHoldRateChange={handleHoldRateChange} />
+          <MediaSessionBridge title={title} artworkUrl={artworkUrl} />
+        </VideoSkin>
       </Player>
     </I18nProvider>
   )
