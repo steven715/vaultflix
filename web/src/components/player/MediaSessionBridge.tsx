@@ -5,6 +5,8 @@ import { SEEK_STEP_SECONDS } from './seekStep'
 interface MediaSessionBridgeProps {
   title?: string
   artworkUrl?: string
+  /** Offers "next track" on the lock screen and headset when set. */
+  onNext?: () => void
 }
 
 function seekBy(media: HTMLMediaElement, delta: number) {
@@ -16,7 +18,7 @@ function seekBy(media: HTMLMediaElement, delta: number) {
  * Lets the lock screen, a headset or the keyboard's media keys drive the
  * player (Media Session API). Renders nothing.
  */
-export default function MediaSessionBridge({ title, artworkUrl }: MediaSessionBridgeProps) {
+export default function MediaSessionBridge({ title, artworkUrl, onNext }: MediaSessionBridgeProps) {
   const media = useMedia()
 
   useEffect(() => {
@@ -73,6 +75,13 @@ export default function MediaSessionBridge({ title, artworkUrl }: MediaSessionBr
       if ('setPositionState' in session) session.setPositionState()
     }
   }, [media])
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !onNext) return
+    const session = navigator.mediaSession
+    session.setActionHandler('nexttrack', onNext)
+    return () => session.setActionHandler('nexttrack', null)
+  }, [onNext])
 
   return null
 }

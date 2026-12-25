@@ -1,5 +1,5 @@
 import { Controls, BufferingIndicator, Time, Tooltip } from '@videojs/react';
-import type { ComponentProps } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 
 import { ButtonTooltip } from '@/components/videojs/ui/button-tooltip';
 import { FullscreenButton } from '@/components/videojs/ui/fullscreen-button';
@@ -15,9 +15,13 @@ import { VideoSettingsMenu } from '../menus/settings-menu';
 
 export interface NeutralVideoControlsProps {
   renderThumbnail?: NonNullable<ComponentProps<typeof TimeSlider>>['renderThumbnail'];
+  /** Extra buttons after the play and seek buttons. */
+  startControls?: ReactNode;
+  /** Extra buttons before the fullscreen button. */
+  endControls?: ReactNode;
 }
 
-export function NeutralVideoControls({ renderThumbnail }: NeutralVideoControlsProps = {}) {
+export function NeutralVideoControls({ renderThumbnail, startControls, endControls }: NeutralVideoControlsProps = {}) {
   return (
     <Controls.Root>
       <BufferingIndicator className={'group/buffering contents'}>
@@ -85,6 +89,7 @@ export function NeutralVideoControls({ renderThumbnail }: NeutralVideoControlsPr
             <ButtonTooltip side="top">
               <SeekButton seconds={SEEK_STEP_SECONDS} className={'media-max-xs:hidden!'} />
             </ButtonTooltip>
+            {startControls}
             <VolumePopover className={'media-max-5xs:hidden'} showTooltip side="right" orientation="horizontal" />
             <Time.Group
               className={cn(
@@ -141,6 +146,7 @@ export function NeutralVideoControls({ renderThumbnail }: NeutralVideoControlsPr
               <ButtonTooltip side="top">
                 <PiPButton className={'media-max-2xs:hidden'} />
               </ButtonTooltip>
+              {endControls}
               <ButtonTooltip side="top">
                 <FullscreenButton className={'media-max-4xs:hidden'} />
               </ButtonTooltip>

@@ -18,9 +18,19 @@ export interface VideoSkinProps extends Omit<NonNullable<ComponentProps<typeof C
   children?: ReactNode;
   renderPoster?: NonNullable<ComponentProps<typeof Poster>>['renderImage'];
   renderThumbnail?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['renderThumbnail'];
+  startControls?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['startControls'];
+  endControls?: NonNullable<ComponentProps<typeof NeutralVideoControls>>['endControls'];
 }
 
-export function VideoSkin({ children, className, renderPoster, renderThumbnail, ...props }: VideoSkinProps = {}) {
+export function VideoSkin({
+  children,
+  className,
+  renderPoster,
+  renderThumbnail,
+  startControls,
+  endControls,
+  ...props
+}: VideoSkinProps = {}) {
   return (
     <Container
       className={cn(
@@ -39,7 +49,7 @@ export function VideoSkin({ children, className, renderPoster, renderThumbnail, 
       <BufferingIndicator />
       <Title />
 
-      <NeutralVideoControls renderThumbnail={renderThumbnail} />
+      <NeutralVideoControls renderThumbnail={renderThumbnail} startControls={startControls} endControls={endControls} />
 
       <VideoHotkeys />
       <VideoGestures />

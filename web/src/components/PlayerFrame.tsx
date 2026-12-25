@@ -5,8 +5,12 @@ import { createI18n } from '@videojs/react/i18n'
 import '@videojs/react/i18n/locales/zh-TW/register'
 import { Video, videoFeatures } from '@videojs/react/video'
 import { VideoSkin } from '@/components/videojs/video/skin'
+import EndScreen from '@/components/player/EndScreen'
+import type { NextVideo } from '@/components/player/EndScreen'
 import HoldToSpeedUp from '@/components/player/HoldToSpeedUp'
 import MediaSessionBridge from '@/components/player/MediaSessionBridge'
+import NextButton from '@/components/player/NextButton'
+import TheaterButton from '@/components/player/TheaterButton'
 import { applyPlayerPreferences, rememberPlaybackRate, rememberVolume } from '@/lib/playerPreferences'
 
 // Media errors belong to the Stream Source: it retries a Stream Token refresh
@@ -29,8 +33,27 @@ const skinStyle = {
   '--media-controls-before-start': 'visible',
 } as CSSProperties
 
+// Theater mode: full width, 16:9 unless that is taller than the window leaves
+// room for (the picture then sits between black bars).
+const theaterSize = 'aspect-video h-auto lg:max-h-[calc(100dvh-10rem)]'
+
+function noop() {}
+
 // The video's `src` is deliberately not accepted: the Stream Source sets it.
-type VideoProps = Pick<VideoHTMLAttributes<HTMLVideoElement>, 'preload'>
+type VideoProps = Pick<VideoHTMLAttributes<HTMLVideoElement>, 'preload' | 'autoPlay'>
+
+/** The video that follows this one, and how to move on to it. */
+export interface PlayerNext extends NextVideo {
+  /** Move on by itself when this video ends, after a countdown. */
+  autoplay: boolean
+  onPlay: () => void
+}
+
+/** Theater mode: the page gives the player its full width. */
+export interface PlayerTheater {
+  active: boolean
+  onToggle: () => void
+}
 
 interface PlayerFrameProps extends VideoProps {
   /** The element the Stream Source and the Playback Session drive. */
@@ -41,13 +64,23 @@ interface PlayerFrameProps extends VideoProps {
   artworkUrl?: string
   /** Layers drawn over the picture, inside the player so fullscreen keeps them. */
   overlay?: ReactNode
+  next?: PlayerNext
+  theater?: PlayerTheater
 }
 
 /**
  * The player's frame: a plain <video> wrapped in Video.js controls. Playback
  * itself stays with whoever holds `videoRef`.
  */
-export default function PlayerFrame({ videoRef, title, artworkUrl, overlay, ...videoProps }: PlayerFrameProps) {
+export default function PlayerFrame({
+  videoRef,
+  title,
+  artworkUrl,
+  overlay,
+  next,
+  theater,
+  ...videoProps
+}: PlayerFrameProps) {
   // The press-and-hold speed is temporary: it must not become the remembered
   // speed. Any other speed set meanwhile is the viewer's choice and is kept.
   const holdRateRef = useRef<number | null>(null)
@@ -63,8 +96,10 @@ export default function PlayerFrame({ videoRef, title, artworkUrl, overlay, ...v
     <I18nProvider locale="zh-TW">
       <Player title={title} orientationLockType="auto">
         <VideoSkin
-          className="aspect-video h-auto w-full select-none [-webkit-touch-callout:none]"
+          className={`w-full select-none [-webkit-touch-callout:none] ${theater?.active ? theaterSize : 'aspect-video h-auto'}`}
           style={skinStyle}
+          startControls={next && <NextButton onNext={next.onPlay} />}
+          endControls={theater && <TheaterButton {...theater} />}
         >
           <Video
             {...videoProps}
@@ -75,9 +110,10 @@ export default function PlayerFrame({ videoRef, title, artworkUrl, overlay, ...v
             onVolumeChange={(e) => rememberVolume(e.currentTarget)}
             onRateChange={handleRateChange}
           />
+          <EndScreen next={next} autoplay={next?.autoplay ?? false} onPlayNext={next?.onPlay ?? noop} />
           {overlay}
           <HoldToSpeedUp onHoldRateChange={handleHoldRateChange} />
-          <MediaSessionBridge title={title} artworkUrl={artworkUrl} />
+          <MediaSessionBridge title={title} artworkUrl={artworkUrl} onNext={next?.onPlay} />
         </VideoSkin>
       </Player>
     </I18nProvider>

@@ -440,3 +440,73 @@ describe('PlayerPage keyboard shortcuts', () => {
     expect(play).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('PlayerPage moving on to the next video', () => {
+  const second = { id: 'v2', title: 'Second film', tags: [], resolution: '1920x1080', duration_seconds: 10, thumbnail_url: '' }
+
+  function renderAt(path: string) {
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/videos/:id" element={<PlayerPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+
+  beforeEach(() => {
+    localStorage.clear()
+    vi.mocked(videosApi.getVideo).mockImplementation(
+      async (id) => ({ ...base, id, title: id === 'v2' ? 'Second film' : 'T', play_mode: 'direct' }) as never,
+    )
+    vi.mocked(videosApi.listVideos).mockResolvedValue({ data: [second], total: 1, page: 1, page_size: 6 } as never)
+  })
+
+  // The end screen listens on the video from an effect: fire `ended` until it shows.
+  async function endVideo() {
+    await screen.findByRole('link', { name: /Second film/ })
+    const video = document.querySelector('video')!
+    await waitFor(() => {
+      fireEvent.ended(video)
+      expect(screen.getByRole('button', { name: '立即播放' })).toBeInTheDocument()
+    })
+    return video
+  }
+
+  it('plays the first Up Next video after the end, and starts it without a click', async () => {
+    renderAt('/videos/v1')
+    const video = await endVideo()
+    expect(video.autoplay).toBe(false)
+
+    await userEvent.click(screen.getByRole('button', { name: '立即播放' }))
+
+    expect(await screen.findByRole('heading', { name: 'Second film' })).toBeInTheDocument()
+    expect(videosApi.getVideo).toHaveBeenLastCalledWith('v2')
+    expect(document.querySelector('video')!.autoplay).toBe(true)
+  })
+
+  it('remembers that moving on by itself is switched off', async () => {
+    const first = renderAt('/videos/v1')
+    await userEvent.click(await screen.findByRole('switch', { name: '自動連播' }))
+    first.unmount()
+
+    renderAt('/videos/v1')
+    expect(await screen.findByRole('switch', { name: '自動連播' })).toHaveAttribute('aria-checked', 'false')
+    await endVideo()
+    expect(screen.queryByText(/秒後播放下一部/)).not.toBeInTheDocument()
+  })
+
+  it('remembers theater mode and keeps the same video element when toggling it', async () => {
+    const first = renderAt('/videos/v1')
+    await screen.findByRole('heading', { name: 'T' })
+    const video = document.querySelector('video')
+    await userEvent.click(screen.getByRole('button', { name: '劇院模式' }))
+    expect(screen.getByRole('button', { name: '預設檢視' })).toBeInTheDocument()
+    expect(document.querySelector('video')).toBe(video)
+    first.unmount()
+
+    renderAt('/videos/v1')
+    await screen.findByRole('heading', { name: 'T' })
+    expect(screen.getByRole('button', { name: '預設檢視' })).toBeInTheDocument()
+  })
+})

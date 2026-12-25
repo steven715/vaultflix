@@ -1,11 +1,14 @@
 import { createRef } from 'react'
+import type { ComponentProps } from 'react'
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react'
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
 import PlayerFrame from './PlayerFrame'
 
 const RATE_KEY = 'vaultflix-playback-rate'
 
-function renderFrame(props: { title?: string } = {}) {
+type FrameProps = Omit<ComponentProps<typeof PlayerFrame>, 'videoRef'>
+
+function renderFrame(props: FrameProps = {}) {
   const videoRef = createRef<HTMLVideoElement>()
   render(<PlayerFrame videoRef={videoRef} {...props} />)
   const video = videoRef.current!
@@ -44,6 +47,11 @@ function expectHoldWorks(video: HTMLVideoElement) {
   expect(video.playbackRate).toBe(2)
   pointer('pointerup', window)
   expect(video.playbackRate).toBe(1)
+}
+
+// The countdown arms its next second from an effect: one second per act.
+function seconds(n: number) {
+  for (let i = 0; i < n; i++) hold(1000)
 }
 
 beforeEach(() => localStorage.clear())
@@ -235,6 +243,16 @@ describe('PlayerFrame media session', () => {
     expect(video.currentTime).toBe(0)
   })
 
+  it('offers the next video on the lock screen only when one follows', async () => {
+    const onPlay = vi.fn()
+    renderFrame({ title: 'Evening film', next: { title: 'Second film', autoplay: true, onPlay } })
+    await waitFor(() => expect(handlers.nexttrack).toBeTruthy())
+
+    handlers.nexttrack!({ action: 'nexttrack' })
+
+    expect(onPlay).toHaveBeenCalledTimes(1)
+  })
+
   it('hands the controls back when the player goes away', async () => {
     const videoRef = createRef<HTMLVideoElement>()
     const { unmount } = render(<PlayerFrame videoRef={videoRef} title="Evening film" />)
@@ -244,5 +262,123 @@ describe('PlayerFrame media session', () => {
 
     expect(handlers.play).toBeNull()
     expect(session.metadata).toBeNull()
+  })
+})
+
+describe('PlayerFrame end of the video', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function renderEnded(next?: Partial<NonNullable<FrameProps['next']>>) {
+    const onPlay = vi.fn()
+    const frame = renderFrame(next && { next: { title: 'Second film', autoplay: true, onPlay, ...next } })
+    fireEvent.ended(frame.video)
+    return { ...frame, onPlay }
+  }
+
+  it('counts down and then moves on to the next video, once', () => {
+    const { onPlay } = renderEnded({})
+    expect(screen.getByText('8 秒後播放下一部')).toBeInTheDocument()
+    expect(screen.getByText('Second film')).toBeInTheDocument()
+
+    seconds(3)
+    expect(screen.getByText('5 秒後播放下一部')).toBeInTheDocument()
+    expect(onPlay).not.toHaveBeenCalled()
+
+    seconds(5)
+    expect(onPlay).toHaveBeenCalledTimes(1)
+    seconds(5)
+    expect(onPlay).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays on this video when the countdown is cancelled, and can still move on by hand', () => {
+    const { onPlay } = renderEnded({})
+
+    fireEvent.click(screen.getByRole('button', { name: '取消' }))
+    seconds(20)
+    expect(onPlay).not.toHaveBeenCalled()
+    expect(screen.getByText('接著看')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '立即播放' }))
+    expect(onPlay).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not count down when moving on by itself is switched off', () => {
+    const { onPlay } = renderEnded({ autoplay: false })
+
+    seconds(20)
+
+    expect(onPlay).not.toHaveBeenCalled()
+    expect(screen.getByText('接著看')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '取消' })).not.toBeInTheDocument()
+  })
+
+  it('offers only a replay when nothing follows', () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    renderEnded()
+
+    expect(screen.queryByRole('button', { name: '立即播放' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重播' }))
+
+    expect(play).toHaveBeenCalledTimes(1)
+    play.mockRestore()
+  })
+
+  it.each(['play', 'seeking', 'emptied'] as const)('goes away on %s, without moving on', (name) => {
+    const { video, onPlay } = renderEnded({})
+
+    fireEvent(video, new Event(name))
+    seconds(20)
+
+    expect(screen.queryByText(/秒後播放下一部/)).not.toBeInTheDocument()
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+})
+
+describe('PlayerFrame next and theater controls', () => {
+  it('moves on from the control bar and with Shift+N', async () => {
+    const onPlay = vi.fn()
+    renderFrame({ next: { title: 'Second film', autoplay: true, onPlay } })
+
+    fireEvent.click(screen.getByRole('button', { name: '下一部' }))
+    expect(onPlay).toHaveBeenCalledTimes(1)
+
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: 'N', code: 'KeyN', shiftKey: true })
+      expect(onPlay.mock.calls.length).toBeGreaterThan(1)
+    })
+    // A plain "n" is not the shortcut.
+    onPlay.mockClear()
+    fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' })
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('has no next button when nothing follows', () => {
+    renderFrame()
+    expect(screen.queryByRole('button', { name: '下一部' })).not.toBeInTheDocument()
+  })
+
+  it('toggles theater mode from the control bar and with T', async () => {
+    const onToggle = vi.fn()
+    renderFrame({ theater: { active: false, onToggle } })
+
+    const button = screen.getByRole('button', { name: '劇院模式' })
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(button)
+    expect(onToggle).toHaveBeenCalledTimes(1)
+
+    await waitFor(() => {
+      fireEvent.keyDown(document.body, { key: 't', code: 'KeyT' })
+      expect(onToggle.mock.calls.length).toBeGreaterThan(1)
+    })
+  })
+
+  it('names the way back when theater mode is on', () => {
+    renderFrame({ theater: { active: true, onToggle: vi.fn() } })
+    expect(screen.getByRole('button', { name: '預設檢視' })).toHaveAttribute('aria-pressed', 'true')
   })
 })
