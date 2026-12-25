@@ -66,21 +66,23 @@ HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/s
   緩衝由 Safari 決定。這是所有網頁播放器的共同限制，Jellyfin/Plex 亦同。
   已知缺口：原生 HLS 拿不到狀態碼，首播 503（Keyframe Index 準備中）不會走「準備中」輪詢，422（無法建立索引）
   也看不到專屬訊息，都當成一般 media error（換一次 token 後失敗）。使用者環境為 Chrome/PWA，暫不處理。
-- 播放端的選路、準備中輪詢、Stream Token 換新、回到原位與續播全在 Stream Source；PlayerPage 只看它回報的狀態
+- 播放端的選路、準備中輪詢、Stream Token 換新、回到原位並接著播全在 Stream Source；PlayerPage 只看它回報的狀態
   （loading／preparing／playing／failed＋原因）。新的播放恢復規則加在 Stream Source 並用 fake media／fake Hls 測，
   不要回到頁面加 ref。
 - 控制列由 Video.js 繪製（ADR-0016），但它只畫控制列：`<video>` 的 `src` 與媒體錯誤仍歸 Stream Source。規則見 [frontend.md](conventions/frontend.md)「播放器控制列（Video.js）」。
 - **Stream Token 會在播放中過期**（`STREAM_TOKEN_EXPIRY_MINUTES`，預設 60）。HLS 的 manifest 只載入一次，
-  每個 HLS Segment 網址帶的是當下的 token，過期後每個 segment 都是 401；direct 則是下一次 range 請求失敗。
+  每個 HLS Segment 網址帶的是當下的 token，過期後每個 HLS Segment 都是 401；direct 則是下一次 range 請求失敗。
   Stream Source 分兩層處理：
   - **到期前換新（只有 hls.js 路徑）**：依 token 端點回的 `expires_in`，在到期前 5 分鐘（效期不足 10 分鐘時取一半）
     取一個新 token。hls.js 每個請求送出前都會問 Stream Source 要實際網址（`HlsPort.create` 的 `rewriteUrl`，
     底層是 hls.js 的 `xhrSetup`），所以之後的請求直接帶新 token，不重載、觀眾無感。每個 token 只試一次，
-    失敗就交給下面的恢復。direct 與原生 HLS（iOS Safari）的 `<video src>` 不重載就換不了網址，只走恢復。
+    失敗就交給下面的恢復；兩次換新至少隔 5 秒。**只在觀眾正在播時換**：暫停或沒播過的分頁到期時先記著，
+    下一次 `play` 才換 —— 閒置分頁不該一直要 token（token 端點的 401 還會把人登出）。direct 與原生 HLS（iOS Safari）的 `<video src>` 不重載就換不了網址，只走恢復。
   - **過期後恢復（三條路徑都有）**：換一次 token → 重新載入 → 回到原位置；原本在播就繼續播。
     每個錯誤段落只換一次，還沒播起來又出錯就是失敗。
+    失敗是終點：之後再來的錯誤（例如還在重試的 hls.js）不改寫已回報的原因。
 - **401 第一次出現就換 token，不等 hls.js 標成 fatal。** 只有一個畫質時，hls.js 沒有別的畫質可切，
-  會照 `fragLoadPolicy.errorRetry`（為了等慢的轉碼 segment 設成 6 次、最長 8 秒）把同一個 segment 重試完
+  會照 `fragLoadPolicy.errorRetry`（為了等慢的轉碼 HLS Segment 設成 6 次、最長 8 秒）把同一個 HLS Segment 重試完
   才回報 fatal，約 32 秒；重試救不了過期的 token。`classifyHlsError` 因此對 401 不看 `fatal`。
   換 token 途中舊 hls.js 再報的錯一律略過（它馬上會被換掉），不能算進「只換一次」的額度。
 - **「原本在不在播」用 `play`／`pause` 事件記，不在錯誤當下讀 `paused`。** Chrome 會把遇到網路錯誤的 `<video>`

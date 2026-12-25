@@ -80,6 +80,8 @@ const TOKEN_PARAM = /([?&]token=)[^&]*/
 // Renew this long before the Stream Token runs out, or halfway through the
 // life of a token too short for that.
 const RENEW_LEAD_SECONDS = 300
+// Whatever lifetime the server reports, never ask more often than this.
+const MIN_RENEW_DELAY_MS = 5000
 // setTimeout wraps past this and would fire at once.
 const MAX_TIMER_MS = 2 ** 31 - 1
 
@@ -87,7 +89,7 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 function renewDelayMs(expiresInSeconds: number): number | null {
   if (!(expiresInSeconds > 0)) return null
   const seconds = Math.max(expiresInSeconds - RENEW_LEAD_SECONDS, expiresInSeconds / 2)
-  return Math.min(seconds * 1000, MAX_TIMER_MS)
+  return Math.min(Math.max(seconds * 1000, MIN_RENEW_DELAY_MS), MAX_TIMER_MS)
 }
 
 export function startStreamSource(opts: StreamSourceOptions): StreamSource {
@@ -101,17 +103,19 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
   let refreshUsed = false
   // True while a recovery's token is being fetched: errors until it lands come
   // from the transport that is about to be replaced.
-  let refreshing = false
+  let recovering = false
   let firstLoad = true
   let pendingSeek: number | null = null
   // Whether the viewer has it playing, kept from the element's own events.
   // `paused` cannot be read at the time of an error: Chrome pauses a <video>
   // that hits a network error before the handler runs, and only reports that
   // pause afterwards.
-  let playing = false
-  let resumePlayback = false
+  let viewerPlaying = false
+  let playAfterRecovery = false
   let token = ''
   let renewTimer: ReturnType<typeof setTimeout> | undefined
+  // The renewal came due while nothing was playing; it runs on the next play.
+  let renewalDue = false
   // Only hls.js can change token mid-stream (it asks withToken before every
   // request). A <video> src — direct, native HLS — cannot change without a
   // reload, so those wait for the error and recover.
@@ -125,6 +129,7 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
   const stopRenewing = () => {
     if (renewTimer !== undefined) clearTimeout(renewTimer)
     renewTimer = undefined
+    renewalDue = false
   }
   const fail = (reason: StreamFailure) => {
     stopRenewing()
@@ -142,9 +147,12 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
 
   // renew swaps in a fresh Stream Token before the current one expires, so
   // playback never meets a 401. One attempt per token: if it fails, the 401
-  // that follows goes through recover.
+  // that follows goes through recover. A Video nobody is watching waits for
+  // the next play instead: an idle tab should not keep asking for tokens.
   function renew() {
     renewTimer = undefined
+    renewalDue = !viewerPlaying
+    if (renewalDue) return
     opts.fetchToken(video.id).then(
       (next) => {
         if (!disposed && state.status !== 'failed') adoptToken(next)
@@ -164,7 +172,8 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
     const instance = opts.hls.create({ rewriteUrl: withToken })
     hls = instance
     instance.on(opts.hls.events.error, (_evt, data: HlsErrorDataLike) => {
-      if (refreshing) return
+      // The transport is being replaced, or the stream has already failed.
+      if (recovering || state.status === 'failed') return
       const action = classifyHlsError(data, preparingRetries)
       if (action === 'retry-preparing') {
         preparingRetries += 1
@@ -188,7 +197,7 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
 
   function attach(next: StreamToken) {
     if (disposed) return
-    refreshing = false
+    recovering = false
     adoptToken(next)
     teardownTransport()
     if (video.playMode === 'direct') {
@@ -220,8 +229,8 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
       opts.onPositionSet(opts.startAt, 'resume')
     }
     firstLoad = false
-    if (resumePlayback) {
-      resumePlayback = false
+    if (playAfterRecovery) {
+      playAfterRecovery = false
       // A refused play() (autoplay policy) leaves it paused for the viewer.
       media.play().catch(() => {})
     }
@@ -232,7 +241,8 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
   // the current position, playing again if it was playing; a second failure
   // before playback resumes is final.
   function recover(finalReason: StreamFailure) {
-    if (disposed || refreshing) return
+    // A failure is final: later errors must not rename it.
+    if (disposed || recovering || state.status === 'failed') return
     if (refreshUsed) {
       fail(finalReason)
       return
@@ -241,10 +251,10 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
     // Before the first load there is no position to return to: let the reload
     // resume from Watch Progress instead.
     pendingSeek = firstLoad ? null : media.currentTime
-    resumePlayback = playing
-    refreshing = true
+    playAfterRecovery = viewerPlaying
+    recovering = true
     opts.fetchToken(video.id).then(attach, () => {
-      refreshing = false
+      recovering = false
       fail('token-refresh-failed')
     })
   }
@@ -253,18 +263,19 @@ export function startStreamSource(opts: StreamSourceOptions): StreamSource {
     recover('media-error')
   }
   const onPlay = () => {
-    playing = true
+    viewerPlaying = true
+    if (renewalDue) renew()
   }
   // A reload (emptied) pauses the element without a pause event.
-  const onPause = () => {
-    playing = false
+  const onStopped = () => {
+    viewerPlaying = false
   }
   const listeners: Array<[string, () => void]> = [
     ['loadedmetadata', onLoadedMetadata],
     ['error', onError],
     ['play', onPlay],
-    ['pause', onPause],
-    ['emptied', onPause],
+    ['pause', onStopped],
+    ['emptied', onStopped],
   ]
 
   for (const [type, listener] of listeners) media.addEventListener(type, listener)
