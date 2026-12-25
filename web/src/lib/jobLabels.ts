@@ -25,6 +25,7 @@ const backfillKindLabel: Record<BackfillKind, string> = {
   codec: '編碼資訊',
   keyframe: 'Keyframe Index',
   code: '番號',
+  storyboard: '進度條預覽圖',
 }
 
 // spaced pads a Latin name so「補齊{name}中」keeps a gap between scripts.
@@ -44,7 +45,7 @@ export function backfillLabels(kind: BackfillKind): JobLabels {
 }
 
 /** The Backfill kinds the library menu offers; Code waits for Enrichment. */
-export const backfillMenu: BackfillKind[] = ['preview', 'keyframe', 'codec']
+export const backfillMenu: BackfillKind[] = ['preview', 'storyboard', 'keyframe', 'codec']
 
 /** A Backfill kind's name on its own, e.g. in a menu. */
 export function backfillKindName(kind: BackfillKind): string {

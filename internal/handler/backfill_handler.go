@@ -38,7 +38,7 @@ type startBackfillRequest struct {
 // Start launches a Backfill Job of the requested kind. Returns 202 Accepted
 // with the job id, 400 for a missing or unknown kind, or 409 Conflict when
 // another Job holds the Media Lane (the message names it).
-// POST /api/admin/backfill-jobs {"kind": "preview"|"codec"|"keyframe"|"code"}
+// POST /api/admin/backfill-jobs {"kind": "preview"|"codec"|"keyframe"|"code"|"storyboard"}
 func (h *BackfillHandler) Start(c *gin.Context) {
 	var req startBackfillRequest
 	if err := c.ShouldBindJSON(&req); err != nil {

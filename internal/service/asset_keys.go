@@ -25,6 +25,12 @@ func previewKey(videoID string) string {
 	return fmt.Sprintf("previews/%s.mp4", videoID)
 }
 
+// storyboardSpriteKey is the key of sprite number index (from 0) of a Video's
+// Storyboard.
+func storyboardSpriteKey(videoID string, index int) string {
+	return fmt.Sprintf("storyboards/%s/%d.jpg", videoID, index)
+}
+
 // coverKey is the key of a Cover staged from source for Code. It is scoped
 // by Code and source so staging never overwrites an accepted Cover (ADR-0010).
 func coverKey(code, source string) string {

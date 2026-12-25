@@ -21,8 +21,10 @@ type importFixture struct {
 	tool      *mock.MediaTool
 	keyframes *KeyframeService
 	indexes   *fakeKeyframeRepo
-	mu        sync.Mutex
-	created   []model.Video
+	// storyboards holds the Storyboard recorded for each Video.
+	storyboards *mock.StoryboardRepository
+	mu          sync.Mutex
+	created     []model.Video
 }
 
 func newImportFixture(t *testing.T, files map[string][]byte, alreadyImported ...string) (*importFixture, *model.MediaSource) {
@@ -33,7 +35,10 @@ func newImportFixture(t *testing.T, files map[string][]byte, alreadyImported ...
 			t.Fatal(err)
 		}
 	}
-	f := &importFixture{tool: &mock.MediaTool{Dir: t.TempDir(), ProbeOutput: files}, indexes: newFakeKeyframeRepo()}
+	f := &importFixture{
+		tool:    &mock.MediaTool{Dir: t.TempDir(), ProbeOutput: files, StoryboardFrames: 3},
+		indexes: newFakeKeyframeRepo(), storyboards: &mock.StoryboardRepository{},
+	}
 	f.keyframes = NewKeyframeService(f.indexes)
 	f.keyframes.probe = func(context.Context, string) ([]float64, float64, error) { return []float64{0, 8}, 16, nil }
 	repo := &mock.VideoRepository{
@@ -53,14 +58,16 @@ func newImportFixture(t *testing.T, files map[string][]byte, alreadyImported ...
 		},
 	}
 	minio := &mock.MinIOClient{
-		UploadThumbnailFunc: func(context.Context, string, string) error { return nil },
-		UploadPreviewFunc:   func(context.Context, string, string) error { return nil },
+		UploadThumbnailFunc:        func(context.Context, string, string) error { return nil },
+		UploadPreviewFunc:          func(context.Context, string, string) error { return nil },
+		UploadStoryboardSpriteFunc: func(context.Context, string, string) error { return nil },
 	}
 	f.notifier = &mock.Notifier{}
 	source := &model.MediaSource{ID: "src-1", Label: "D", MountPath: mount, Enabled: true}
+	media := NewMediaProcessor(f.tool, minio)
 	f.svc = NewImportService(ImportServiceDeps{
-		Videos: repo, Sources: mock.MediaSources{source}, Media: NewMediaProcessor(f.tool, minio), Notifier: f.notifier,
-		Lane: NewJobRunner(), Keyframes: f.keyframes,
+		Videos: repo, Sources: mock.MediaSources{source}, Media: media, Notifier: f.notifier,
+		Lane: NewJobRunner(), Keyframes: f.keyframes, Storyboards: NewStoryboardService(f.storyboards, media),
 	})
 	return f, source
 }
@@ -124,6 +131,42 @@ func TestImportStartAsync_RegistersEveryNewFile(t *testing.T) {
 	}
 	if _, ok := f.indexes.stored[mkv.ID]; !ok || len(f.indexes.stored) != 1 {
 		t.Errorf("Keyframe Indexes = %v, want only the remux DASD-626.mkv's", f.indexes.stored)
+	}
+}
+
+func TestImportStartAsync_BuildsAStoryboardForEveryVideo(t *testing.T) {
+	f, source := newImportFixture(t, map[string][]byte{
+		"a.mkv": mock.ProbeJSONFor(120, "h264", "aac"),
+		"b.mp4": mock.ProbeJSONFor(60, "h264", "aac"),
+	})
+
+	f.run(t, source)
+
+	for _, name := range []string{"a.mkv", "b.mp4"} {
+		v := f.video(t, name)
+		sb, err := f.storyboards.Get(context.Background(), v.ID)
+		if err != nil {
+			t.Fatalf("%s has no Storyboard: %v", name, err)
+		}
+		if sb.FrameCount != 3 || sb.IntervalSeconds != 10 {
+			t.Errorf("%s Storyboard = %+v, want the 3 frames the file gave, 10s apart", name, sb)
+		}
+	}
+}
+
+// A Video whose Storyboard can't be built is still imported: it plays without
+// pictures on its scrub bar until the Storyboard Backfill makes one.
+func TestImportStartAsync_StoryboardFailureStillImports(t *testing.T) {
+	f, source := newImportFixture(t, map[string][]byte{"a.mkv": mock.ProbeJSONFor(10, "h264", "aac")})
+	f.tool.StoryboardErr = errors.New("ffmpeg exit 1")
+
+	job := f.run(t, source)
+
+	if job.Imported != 1 || job.Failed != 0 {
+		t.Errorf("job = %+v, want imported", job)
+	}
+	if _, err := f.storyboards.Get(context.Background(), f.video(t, "a.mkv").ID); !errors.Is(err, model.ErrNotFound) {
+		t.Errorf("Storyboard recorded despite the failure: %v", err)
 	}
 }
 

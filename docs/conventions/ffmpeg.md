@@ -5,7 +5,7 @@
 
 ## 從檔案推導資料一律經 `MediaProcessor`
 
-Media Info、Thumbnail、Preview 的產生只能呼叫 `service.MediaProcessor`（`ProbeMediaInfo` / `MakeThumbnail` / `MakePreview`），不在 Import 或 Backfill 裡直接 `exec` ffprobe/ffmpeg。它擁有 ffprobe 解析、MIME 規則、暫存檔清理、object key 與上傳；碰 `exec` 的只有它的 `mediaTool` port 的正式 adapter（`FFmpegTool`，Preview 剪輯細節在它呼叫的 `preview_clip.go`），測試換成 `mock.MediaTool`。串流專用的 keyframe 探測與 HLS Segment 切割留在 `internal/streaming`，各有自己的 seam。
+Media Info、Thumbnail、Preview、Storyboard 的產生只能呼叫 `service.MediaProcessor`（`ProbeMediaInfo` / `MakeThumbnail` / `MakePreview` / `MakeStoryboard`），不在 Import 或 Backfill 裡直接 `exec` ffprobe/ffmpeg。它擁有 ffprobe 解析、MIME 規則、暫存檔清理、object key 與上傳；碰 `exec` 的只有它的 `mediaTool` port 的正式 adapter（`FFmpegTool`，Preview 剪輯細節在它呼叫的 `preview_clip.go`），測試換成 `mock.MediaTool`。串流專用的 keyframe 探測與 HLS Segment 切割留在 `internal/streaming`，各有自己的 seam。
 
 ## Keyframe Index 何時建立，只由 `KeyframeService` 決定
 
@@ -25,6 +25,16 @@ ffmpeg CLI 的 input seek（`-ss` 在 `-i` 前）落點**不保證**等於請求
 - **轉碼產生後也要驗證**：trim 裁不到任何幀時 ffmpeg 照樣 exit 0、留下空檔，所以 `FFmpegTranscodeGenerator` 會用 ffprobe 讀輸出的首個 video 封包，空的或晚於 start 就回 error
 - **已知限制：`start_time` 不是 0 的來源**（mpegts 等）。keyframe pts 是絕對時間，但 `ProbeKeyframes` 的總長是相對的 format duration，`GroupSegments` 又強制段 0 從 0 起算，manifest 會對不上內容。remux 與 transcode 對這類檔案都會回 error，不會送出錯位內容。2026-12-13 核實片庫 213 部非 direct 影片沒有任何一部 `start_time` > 0.5s，真的出現時要改的是 keyframe 索引的時間軸模型，不是 Segment Generator
 - **段 0 會整段往後平移數十毫秒**：t=0 附近 x264 B-frames 與 AAC priming 產生負的 dts，mpegts muxer 把整段平移。影音一起移、不影響同步，remux 與 transcode 都有，hls.js 能吸收。測試對段 0 放寬容差，其他段維持嚴格
+
+## 整支影片取樣只解 keyframe，一次讀完
+
+Storyboard 這類「整支片每隔 N 秒取一格」的工作用 `-skip_frame nokey`（放在 `-i` 前面）單次讀完整個檔案，再用 `fps=1/N:round=down:start_time=0:eof_action=pass` 取樣（`storyboard_frames.go`）。
+
+- **不要每格 seek 一次。** 兩小時的影片是 700 多次 input seek，落點還各自不可信（見下節）。
+- **不要全解碼。** 只解 keyframe 時，片庫裡 2–4 小時的影片每支 18–41 秒（實測）；全解碼要把每一個 frame 都解出來，沒有實測，但不會比播放一遍的解碼量少。
+- **用 `-skip_frame nokey`，不用 `-discard nokey`。** 後者在 demuxer 丟封包，mp4 上更快（5–6 秒），但 1080p mkv 反而要 114 秒，avi 還會吐出一串解碼錯誤（2026-12-25 在 api 容器內以片庫 5 支樣本實測）。前者在所有容器上行為一致。
+- **代價是畫面不精確**：第 n 格是 `[n×N, (n+1)×N)` 內最後一個 keyframe；GOP 比間隔長時，該區間沿用上一格（`fps` 濾鏡補的）。片庫裡約三分之一的 Video 至少有一段 keyframe 間距超過 10 秒（ADR-0018 有數字）。所以這個做法只適用於「差一個間隔以內可以接受」的用途，不能拿來切 HLS Segment。
+- **`eof_action=pass` 不能省**：少了它，最後一個區間那一格會被丟掉。
 
 ## 內容對齊要測產物，不是測參數
 

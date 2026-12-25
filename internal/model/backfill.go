@@ -10,6 +10,8 @@ const (
 	BackfillCodec    BackfillKind = "codec"    // 補 Media Info 的 video/audio codec
 	BackfillKeyframe BackfillKind = "keyframe" // 補 remux Video 的 Keyframe Index
 	BackfillCode     BackfillKind = "code"     // 由檔名補 Code
+	// BackfillStoryboard 補 Storyboard
+	BackfillStoryboard BackfillKind = "storyboard"
 )
 
 // BackfillJob 是一次 Backfill 的執行狀態（in-memory，不持久化，ADR-0003）。

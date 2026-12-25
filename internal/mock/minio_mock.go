@@ -17,6 +17,30 @@ type MinIOClient struct {
 	GenerateActressAvatarPresignedURLFunc func(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 	DeleteThumbnailFunc                   func(ctx context.Context, objectKey string) error
 	DeletePreviewFunc                     func(ctx context.Context, objectKey string) error
+	UploadStoryboardSpriteFunc            func(ctx context.Context, objectKey, filePath string) error
+	GenerateStoryboardSpriteURLFunc       func(ctx context.Context, objectKey string) (string, error)
+	DeleteStoryboardSpriteFunc            func(ctx context.Context, objectKey string) error
+}
+
+func (m *MinIOClient) UploadStoryboardSprite(ctx context.Context, objectKey, filePath string) error {
+	if m.UploadStoryboardSpriteFunc == nil {
+		return fmt.Errorf("mock: UploadStoryboardSpriteFunc not set")
+	}
+	return m.UploadStoryboardSpriteFunc(ctx, objectKey, filePath)
+}
+
+func (m *MinIOClient) GenerateStoryboardSpriteURL(ctx context.Context, objectKey string) (string, error) {
+	if m.GenerateStoryboardSpriteURLFunc == nil {
+		return "", fmt.Errorf("mock: GenerateStoryboardSpriteURLFunc not set")
+	}
+	return m.GenerateStoryboardSpriteURLFunc(ctx, objectKey)
+}
+
+func (m *MinIOClient) DeleteStoryboardSprite(ctx context.Context, objectKey string) error {
+	if m.DeleteStoryboardSpriteFunc == nil {
+		return fmt.Errorf("mock: DeleteStoryboardSpriteFunc not set")
+	}
+	return m.DeleteStoryboardSpriteFunc(ctx, objectKey)
 }
 
 func (m *MinIOClient) UploadThumbnail(ctx context.Context, objectKey, filePath string) error {

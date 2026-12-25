@@ -36,6 +36,24 @@ export interface VideoDetail extends VideoWithTags {
   is_favorited: boolean
   progress_seconds: number
   play_mode: 'direct' | 'remux' | 'transcode'
+  /** Absent for a Video that has no Storyboard (yet). */
+  storyboard?: Storyboard
+}
+
+/**
+ * A Video's Storyboard: frames taken every `interval_seconds`, packed left to
+ * right, top to bottom into sprite images of `columns` x `rows` frames. Frame n
+ * shows the Video somewhere in [n, n + 1) x `interval_seconds`.
+ */
+export interface Storyboard {
+  interval_seconds: number
+  frame_width: number
+  frame_height: number
+  columns: number
+  rows: number
+  frame_count: number
+  /** One URL per sprite, in order. */
+  sprite_urls: string[]
 }
 
 export interface PaginatedResponse<T> {
@@ -118,7 +136,7 @@ export interface BackfillError {
   error: string
 }
 
-export type BackfillKind = 'preview' | 'codec' | 'keyframe' | 'code'
+export type BackfillKind = 'preview' | 'codec' | 'keyframe' | 'code' | 'storyboard'
 
 export interface BackfillJob {
   id: string

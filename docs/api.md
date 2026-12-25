@@ -20,7 +20,7 @@ Every role below is enforced by the route table in [`cmd/server/routes.go`](../c
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
 | GET | `/api/videos` | List videos (paginated, searchable, filterable) | viewer+ |
-| GET | `/api/videos/:id` | Video detail: stream URL, play mode, presigned thumbnail/preview URLs | viewer+ |
+| GET | `/api/videos/:id` | Video detail: stream URL, play mode, presigned thumbnail/preview URLs, and `storyboard` when the Video has one (`{interval_seconds, frame_width, frame_height, columns, rows, frame_count, sprite_urls}`; frame *n* covers `[n × interval, (n+1) × interval)` and sits in sprite `n ÷ (columns × rows)`, row-major; `sprite_urls` are presigned `/minio/…` paths; the field is absent when there is no Storyboard) | viewer+ |
 | GET | `/api/videos/:id/stream` | Stream bytes (HTTP Range; X-Accel-Redirect in production; 409 `source_unavailable` when the Media Source is disabled) | viewer+ |
 | GET | `/api/videos/:id/hls/index.m3u8` | HLS playlist for `remux` play mode (other modes → 404; 409 `source_unavailable` when the Media Source is disabled; 503 `stream_not_ready` — and only that — while the Keyframe Index is probed) | viewer+ |
 | GET | `/api/videos/:id/hls/:segment` | HLS Segment (ffmpeg-generated, disk-cached; same 404/409/503 rules as the playlist) | viewer+ |
@@ -111,7 +111,7 @@ Every role below is enforced by the route table in [`cmd/server/routes.go`](../c
 | Method | Path | Description | Auth |
 |--------|------|-------------|------|
 | GET | `/api/admin/analytics` | Library and viewing analytics | admin |
-| POST | `/api/admin/backfill-jobs` | Start a Backfill Job: body `{"kind": "preview" \| "codec" \| "keyframe" \| "code"}` → 202 `{job_id, kind}`; 400 unknown kind; 409 while the Media Lane is busy with any Backfill or Import Job (the message names it, ADR-0014). Progress over WS `backfill_*` with `kind` | admin |
+| POST | `/api/admin/backfill-jobs` | Start a Backfill Job: body `{"kind": "preview" \| "storyboard" \| "codec" \| "keyframe" \| "code"}` → 202 `{job_id, kind}`; 400 unknown kind; 409 while the Media Lane is busy with any Backfill or Import Job (the message names it, ADR-0014). Progress over WS `backfill_*` with `kind` | admin |
 | GET | `/api/admin/backfill-jobs/active` | Get the latest Backfill Job (any kind; running or finished) | admin |
 | POST | `/api/admin/backfill-jobs/:id/cancel` | Cancel a Backfill Job after its current Video | admin |
 

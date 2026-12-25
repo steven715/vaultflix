@@ -27,6 +27,8 @@ type ImportService struct {
 	notifier  websocket.Notifier
 	jobs      jobLane
 	keyframes keyframeIndexer
+	// storyboards builds the Storyboard of each new Video.
+	storyboards storyboardBuilder
 }
 
 // ImportServiceDeps is what an ImportService runs on; every field is required.
@@ -41,6 +43,8 @@ type ImportServiceDeps struct {
 	Lane jobLane
 	// Keyframes builds the Keyframe Index of each new remux Video.
 	Keyframes keyframeIndexer
+	// Storyboards builds the Storyboard of each new Video.
+	Storyboards storyboardBuilder
 }
 
 // NewImportService creates an ImportService. Production code gets one from
@@ -51,12 +55,13 @@ func NewImportService(d ImportServiceDeps) *ImportService {
 		panic("service.NewImportService: missing " + m)
 	}
 	return &ImportService{
-		videoRepo: d.Videos,
-		sources:   d.Sources,
-		media:     d.Media,
-		notifier:  d.Notifier,
-		jobs:      d.Lane,
-		keyframes: d.Keyframes,
+		videoRepo:   d.Videos,
+		sources:     d.Sources,
+		media:       d.Media,
+		notifier:    d.Notifier,
+		jobs:        d.Lane,
+		keyframes:   d.Keyframes,
+		storyboards: d.Storyboards,
 	}
 }
 
@@ -74,6 +79,8 @@ func (d ImportServiceDeps) missing() string {
 		return "Lane"
 	case d.Keyframes == nil:
 		return "Keyframes"
+	case d.Storyboards == nil:
+		return "Storyboards"
 	}
 	return ""
 }

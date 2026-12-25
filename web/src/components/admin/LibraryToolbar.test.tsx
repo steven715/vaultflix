@@ -19,7 +19,7 @@ describe('LibraryToolbar backfill menu', () => {
     fireEvent.click(screen.getByRole('button', { name: '補齊 ▾' }))
 
     const items = screen.getAllByRole('menuitem').map((b) => b.textContent?.trim())
-    expect(items).toEqual(['預覽', 'Keyframe Index', '編碼資訊'])
+    expect(items).toEqual(['預覽', '進度條預覽圖', 'Keyframe Index', '編碼資訊'])
 
     fireEvent.click(screen.getByRole('menuitem', { name: 'Keyframe Index' }))
     expect(props.onStartBackfill).toHaveBeenCalledWith('keyframe')

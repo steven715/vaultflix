@@ -12,6 +12,7 @@
     "internal/service/hls_",
     "internal/service/play_mode",
     "internal/service/preview_",
+    "internal/service/storyboard_",
     "internal/service/backfill_runner",
     "internal/service/codec_backfill",
     "internal/repository/",

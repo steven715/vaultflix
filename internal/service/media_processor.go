@@ -26,6 +26,10 @@ type mediaTool interface {
 	// CutPreview writes a Preview clip of path to a temp file, or returns a
 	// wrapped ffmpeg error (leaving no temp files behind).
 	CutPreview(ctx context.Context, path string, durationSeconds int) (string, error)
+	// ExtractStoryboardFrames writes one JPEG per layout.IntervalSeconds of
+	// path, layout.FrameHeight tall, into a temp directory and returns it (the
+	// files sort in time order), or a wrapped ffmpeg error leaving nothing behind.
+	ExtractStoryboardFrames(ctx context.Context, path string, layout model.StoryboardLayout) (string, error)
 }
 
 // MediaProcessor derives the data that comes from a Video's file: Media Info,
@@ -96,6 +100,12 @@ func (p *MediaProcessor) MakePreview(ctx context.Context, f model.MediaFile) (st
 func removeTemp(path, videoID string) {
 	if err := os.Remove(path); err != nil {
 		slog.Warn("failed to remove temp media file", "video_id", videoID, "path", path, "error", err)
+	}
+}
+
+func removeTempDir(dir string) {
+	if err := os.RemoveAll(dir); err != nil {
+		slog.Warn("failed to remove temp media dir", "path", dir, "error", err)
 	}
 }
 
