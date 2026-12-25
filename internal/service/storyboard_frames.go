@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"github.com/steven/vaultflix/internal/model"
 )
@@ -31,8 +32,11 @@ const storyboardTimeout = 30 * time.Minute
 // Packets that fail to decode are skipped, however many (-max_error_rate 1):
 // by default ffmpeg exits with an error once two thirds of them fail, after
 // writing the frames, and a damaged file would get no Storyboard at all. A
-// file nothing decodes from yields an empty directory, which is the caller's
-// to refuse.
+// file nothing decodes from still fails, here (ffmpeg cannot open the JPEG
+// encoder without a frame) or at the caller, which refuses an empty
+// directory. What this lets through: a file whose end is damaged gets frames
+// for its beginning only, and one damaged nearly everywhere gets the grey
+// frames ffmpeg's error concealment makes of it.
 func (t *FFmpegTool) ExtractStoryboardFrames(ctx context.Context, path string, layout model.StoryboardLayout) (string, error) {
 	dir, err := os.MkdirTemp("", "vaultflix-storyboard-*")
 	if err != nil {
@@ -63,5 +67,9 @@ func ffmpegOutputTail(output []byte) string {
 	if len(output) <= ffmpegOutputTailBytes {
 		return string(output)
 	}
-	return "…" + string(output[len(output)-ffmpegOutputTailBytes:])
+	tail := output[len(output)-ffmpegOutputTailBytes:]
+	for len(tail) > 0 && !utf8.RuneStart(tail[0]) { // do not start inside a character
+		tail = tail[1:]
+	}
+	return "…" + string(tail)
 }

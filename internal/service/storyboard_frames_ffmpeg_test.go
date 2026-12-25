@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/steven/vaultflix/internal/model"
 )
@@ -234,6 +235,10 @@ func TestFFmpegOutputTail(t *testing.T) {
 	got := ffmpegOutputTail([]byte(long))
 	if len(got) > ffmpegOutputTailBytes+len("…") || !strings.HasSuffix(got, "the last line") || !strings.HasPrefix(got, "…") {
 		t.Errorf("tail is %d bytes, starts %q, ends %q", len(got), got[:10], got[len(got)-13:])
+	}
+	paths := ffmpegOutputTail([]byte(strings.Repeat("影片", 2000)))
+	if !utf8.ValidString(paths) || len(paths) > ffmpegOutputTailBytes+len("…") {
+		t.Errorf("tail of multi-byte output is %d bytes, valid UTF-8: %v", len(paths), utf8.ValidString(paths))
 	}
 	if got := ffmpegOutputTail([]byte("short")); got != "short" {
 		t.Errorf("short output = %q, want it unchanged", got)
