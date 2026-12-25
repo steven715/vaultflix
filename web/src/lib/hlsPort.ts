@@ -19,6 +19,15 @@ const segmentLoadPolicy = {
 // hlsPort is the real hls.js behind the Stream Source's HlsPort seam.
 export const hlsPort: HlsPort = {
   isSupported: () => Hls.isSupported(),
-  create: () => new Hls({ fragLoadPolicy: segmentLoadPolicy }) as unknown as HlsInstance,
+  create: ({ rewriteUrl }) =>
+    new Hls({
+      fragLoadPolicy: segmentLoadPolicy,
+      // hls.js opens the request itself only if xhrSetup has not: opening it
+      // here is how a request gets a different URL (the renewed Stream Token).
+      xhrSetup: (xhr, url) => {
+        const next = rewriteUrl(url)
+        if (next !== url) xhr.open('GET', next, true)
+      },
+    }) as unknown as HlsInstance,
   events: { error: Hls.Events.ERROR, manifestParsed: Hls.Events.MANIFEST_PARSED },
 }

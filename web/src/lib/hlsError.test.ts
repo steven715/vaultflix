@@ -29,6 +29,12 @@ describe('classifyHlsError', () => {
     expect(classifyHlsError({ fatal: true, response: { code: 401 } }, 0)).toBe('refresh-token')
   })
 
+  // hls.js keeps retrying a 401 HLS Segment for ~32s before calling it fatal;
+  // retrying cannot fix an expired token, so the first one already counts.
+  it('401 that hls.js is still retrying (non-fatal) → refresh-token', () => {
+    expect(classifyHlsError({ fatal: false, response: { code: 401 } }, 0)).toBe('refresh-token')
+  })
+
   it('fatal non-503 → fatal', () => {
     expect(classifyHlsError({ fatal: true, response: { code: 404 } }, 0)).toBe('fatal')
     expect(classifyHlsError({ fatal: true }, 0)).toBe('fatal')

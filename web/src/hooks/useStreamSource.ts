@@ -56,7 +56,10 @@ export function useStreamSource({ mediaRef, video, ready, onPositionSet }: UseSt
       media,
       video: { id, playMode, streamUrl },
       startAt: startAtRef.current,
-      fetchToken: async (videoId) => (await getStreamToken(videoId)).token,
+      fetchToken: async (videoId) => {
+        const { token, expires_in } = await getStreamToken(videoId)
+        return { token, expiresInSeconds: expires_in }
+      },
       hls: hlsPort,
       onState: (state) => setEntry({ key, state }),
       onPositionSet: (seconds, reason) => onPositionSetRef.current(seconds, reason),
