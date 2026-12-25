@@ -213,4 +213,16 @@ Import Job、Backfill Job 這類背景作業的進度面板，條件寫成 `view
 - **疊在畫面上的東西放進 skin 裡面**（`PlayerFrame` 的 `overlay`）。放在外面的話全螢幕時看不到。要蓋過控制列的（如「準備中」）用 `z-40` 以上：skin 的中央播放鍵在 `z-30`。
 - **skin 的 className 要帶 `h-auto`。** skin 自帶 `height: 100%`，在桌面版的 flex 欄位裡會被拉高，16:9 就壞了。
 - **語系只註冊 zh-TW**（`createI18n()` 不傳 loader）。預設的 `I18nProvider` 會讓 bundler 輸出全部 50 多個語系 chunk，PWA 會把它們全部 precache。
-- **頁面自己的鍵盤快捷鍵要讓路**：事件已被播放器處理（`e.defaultPrevented`）或焦點在按鈕／連結上時不動作，否則空白鍵會切換兩次。
+- **快捷鍵只定義在 skin 的 `video/behaviors/*hotkeys.tsx`**，頁面不另外掛 `keydown`（兩邊各做一次，空白鍵會切換兩次、秒數也會不一致）。要在整頁生效的鍵加 `target="document"`；頁面自己需要的鍵（上下、Home、End 用來捲動）留在播放器範圍內。焦點在輸入框、按鈕、連結上時 Video.js 會自動讓路。
+- **暫時的狀態不寫進偏好。** 音量與倍速由 `lib/playerPreferences` 記在 localStorage，`PlayerFrame` 在 `loadedmetadata` 套用。長按 2x 這類「放開就還原」的變速要先通知 `PlayerFrame`（`HoldToSpeedUp` 的 `onActiveChange`）再改 `playbackRate`，否則 2x 會被記成使用者的倍速。
+
+### Skin 原始碼在 repo 裡
+
+- `components/videojs/` 是從 Video.js 的 shadcn registry 抓下來的 skin 原始碼（kebab-case 檔名，`@/` 路徑），要增減或重排按鈕就直接改它。Vaultflix 自己寫的播放器元件放 `components/player/`（PascalCase），兩邊分開，之後比對上游才看得出哪些是我們改的。
+- 要加上游現成的元件：先看 registry 有沒有（`https://shadcn.videojs.org/r/react/neutral/<name>.json`），有就用它的原始碼，不要自己重畫一個。`npx shadcn@latest add @videojs/<name>` 會覆寫同名檔案、把 theme 區塊附加到 `index.css`、並把檔案寫到字面上的 `web/@/` 目錄：跑完要看 diff，把檔案搬回 `src/`，theme 區塊留在 `components/videojs/styles/tailwind.css`。
+- registry 的版本可能比安裝的 `@videojs/react` 新：元件編譯不過時，先確認它用到的 API 在已安裝的版本裡有沒有。
+- 用不到的元件（投放、字幕、畫質、音軌、右鍵選單、錯誤對話框）已刪除；需要時再從 registry 加回來。
+
+### 播放器測試
+
+jsdom 沒有 `PointerEvent`（`fireEvent.pointerDown` 送出的是不帶 `isPrimary`、`pointerType` 的普通 Event），`<video>` 也永遠是 `paused`。測手勢時用 `MouseEvent` 補上這些欄位、用 `Object.defineProperty` 讓元素回報播放中（見 `PlayerFrame.test.tsx`）。真正的播放、seek、全螢幕用瀏覽器驗證（[browser-debugging.md](browser-debugging.md)）。

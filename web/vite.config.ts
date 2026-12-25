@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -39,6 +40,8 @@ export default defineConfig({
       },
     }),
   ],
+  // '@/…' is the import path the Video.js skin source uses (components.json).
+  resolve: { alias: { '@': path.resolve(import.meta.dirname, './src') } },
   server: {
     proxy: {
       // Through nginx, not straight to the api: the api runs with X-Accel offload

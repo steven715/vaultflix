@@ -126,31 +126,6 @@ export default function PlayerPage() {
     }
   }, [location.key])
 
-  // Keyboard shortcuts: space toggles play/pause, arrows seek ±5s.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      const el = videoRef.current
-      if (!el) return
-      // Already handled by the player's own shortcuts (focus inside the player).
-      if (e.defaultPrevented) return
-      const target = e.target
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
-      if (e.key === ' ') {
-        // Space on a focused button or link activates that control.
-        if (target instanceof Element && target.closest('button, a')) return
-        e.preventDefault()
-        if (el.paused) el.play()
-        else el.pause()
-      } else if (e.key === 'ArrowRight') {
-        el.currentTime = Math.min(el.duration || Infinity, el.currentTime + 5)
-      } else if (e.key === 'ArrowLeft') {
-        el.currentTime = Math.max(0, el.currentTime - 5)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
-
   // Reporting for this Playback Session (Watch Progress, heartbeat, telemetry).
   const positionSet = usePlaybackSession({ mediaRef: videoRef, video, ready: !loading, summary: getSessionSummary })
 
@@ -165,20 +140,6 @@ export default function PlayerPage() {
     [positionSet, toast],
   )
   const stream = useStreamSource({ mediaRef: videoRef, video, ready: !loading, onPositionSet: handlePositionSet })
-
-  // Restore the remembered volume once metadata is in.
-  function handleLoadedMetadata() {
-    if (!videoRef.current) return
-    const savedVolume = localStorage.getItem('vaultflix-volume')
-    if (savedVolume !== null) {
-      videoRef.current.volume = parseFloat(savedVolume)
-    }
-  }
-
-  function handleVolumeChange() {
-    if (!videoRef.current) return
-    localStorage.setItem('vaultflix-volume', String(videoRef.current.volume))
-  }
 
   // Favorite toggle with optimistic UI
   const favoriteInFlightRef = useRef(false)
@@ -250,8 +211,8 @@ export default function PlayerPage() {
             <PlayerFrame
               videoRef={videoRef}
               preload="metadata"
-              onLoadedMetadata={handleLoadedMetadata}
-              onVolumeChange={handleVolumeChange}
+              title={video.title}
+              artworkUrl={video.thumbnail_url || undefined}
               overlay={
                 <>
                   {hudVisible && <NetworkHud stats={stats} />}
