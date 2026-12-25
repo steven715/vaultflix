@@ -256,7 +256,7 @@ func TestCancel_UnknownImportJob(t *testing.T) {
 func newTestImportService(repo *mock.VideoRepository, notifier *mock.Notifier, sources ...*model.MediaSource) *ImportService {
 	return NewImportService(ImportServiceDeps{
 		Videos: repo, Sources: mock.MediaSources(sources), Media: NewMediaProcessor(&mock.MediaTool{}, &mock.MinIOClient{}), Notifier: notifier,
-		Lane: NewJobRunner(), Keyframes: &mock.KeyframeIndexer{},
+		Lane: NewJobRunner(), Keyframes: &mock.KeyframeIndexer{}, Storyboards: &mock.Storyboards{},
 	})
 }
 

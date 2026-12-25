@@ -130,6 +130,8 @@ func main() {
 	mediaProcessor := service.NewMediaProcessor(service.NewFFmpegTool(), minioService)
 	mediaSourceService := service.NewMediaSourceService(mediaSourceRepo, service.AllowedMountPrefix)
 	videoService := service.NewVideoService(videoRepo, mediaSourceService, tagRepo, minioService)
+	storyboardService := service.NewStoryboardService(repository.NewStoryboardRepository(pool), mediaProcessor)
+	videoService.SetStoryboards(storyboardService)
 	historyService := service.NewWatchHistoryService(historyRepo, videoRepo, minioService)
 	favoriteService := service.NewFavoriteService(favoriteRepo, minioService)
 
@@ -180,6 +182,7 @@ func main() {
 	// keep a lane of their own.
 	mediaLane := service.NewMediaLane(service.MediaLaneDeps{
 		Videos: videoRepo, Sources: mediaSourceService, Media: mediaProcessor, Keyframes: keyframeService, Notifier: hub,
+		Storyboards: storyboardService,
 	})
 
 	authHandler := handler.NewAuthHandler(authService)

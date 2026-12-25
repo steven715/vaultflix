@@ -30,5 +30,6 @@ Short, **immutable** notes capturing *why* a non-obvious architectural choice wa
 | [0015](0015-viewing-data-three-stores.md) | Keep Watch Progress, Watch Sessions and Playback Telemetry in three separate stores | Accepted |
 | [0016](0016-videojs-controls-around-stream-source.md) | Draw player controls with Video.js 10 around a `<video>` the Stream Source owns | Accepted |
 | [0017](0017-own-the-videojs-skin-source.md) | Keep the Video.js skin source in the repo | Accepted (amends 0016) |
+| [0018](0018-storyboard-from-keyframes-as-api-data.md) | Build the Storyboard from keyframes and deliver it as API data | Accepted |
 
 > Other living docs: [ROADMAP.md](../../ROADMAP.md) (what's next), [README.md](../../README.md) (what's built, how to run it), [GLOSSARY.md](../../GLOSSARY.md) (domain vocabulary).

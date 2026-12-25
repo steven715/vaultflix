@@ -26,7 +26,8 @@ services:
     ports: !override []
 
   # Go tests the native verify gate can't run: ffmpeg-dependent ones (HLS
-  # segment/manifest alignment) and repository tests that need a real Postgres.
+  # segment/manifest alignment, Storyboard frames) and repository tests that need a
+  # real Postgres.
   # This runs them on the Dockerfile `dev` stage — the same ffmpeg package set
   # the runtime image ships — on the stack's network, after migrations ran.
   go-test:
@@ -49,7 +50,7 @@ services:
       - go_build_cache:/root/.cache/go-build
     # -count=1: the go test cache doesn't key on the ffmpeg binary, so a cached PASS
     # would replay without executing ffmpeg after an image/ffmpeg bump.
-    command: ["go", "test", "-count=1", "./internal/streaming/", "./internal/repository/"]
+    command: ["go", "test", "-count=1", "./internal/streaming/", "./internal/service/", "./internal/repository/"]
 
   test-runner:
     # The scripts log in as admin; the password must match the seeded admin

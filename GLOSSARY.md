@@ -31,7 +31,7 @@ Import 內部列舉 Media Source 目錄中影片檔的步驟；不是獨立動�
 _Avoid_: 用「掃描」稱呼 Import 或 Backfill
 
 **Backfill**（補齊）:
-對既有 Video 一次性補算衍生資料的 admin 工作；目前有 Preview、codec、Keyframe Index、番號四種。
+對既有 Video 一次性補算衍生資料的 admin 工作；目前有 Preview、Storyboard、codec、Keyframe Index、番號五種。
 
 ### 背景作業
 
@@ -103,6 +103,10 @@ Enrichment 產出、尚待使用者接受或拒絕的一筆 Metadata 變更；�
 
 **Preview**（預覽）:
 系統從影片剪出的短片段，用於瀏覽時預覽。
+
+**Storyboard**（進度條預覽圖）:
+一部 Video 每隔固定秒數取一格縮圖、依時間順序排成的一組圖，播放器在進度條上指到某個時間時顯示那一格。每格取自該區間內的 keyframe，所以畫面與指到的時間最多差一個間隔。
+_Avoid_: scrub preview, 裸用 thumbnails（Thumbnail 是另一個詞）, sprite（sprite 只是存放格子的圖檔）
 
 **Avatar**（頭像）:
 Performer 的照片。

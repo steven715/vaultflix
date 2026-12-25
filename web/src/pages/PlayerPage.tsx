@@ -237,6 +237,10 @@ export default function PlayerPage() {
               videoId={id}
               title={video.title}
               artworkUrl={video.thumbnail_url || undefined}
+              // The previous Video stays on screen until the next one has
+              // loaded; its Storyboard must not preview the new one.
+              storyboard={video.id === id ? video.storyboard : undefined}
+              durationSeconds={video.duration_seconds}
               next={
                 nextVideo && {
                   title: nextVideo.title,

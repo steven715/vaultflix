@@ -765,6 +765,6 @@ func TestGetImportJobHandler_NotFound(t *testing.T) {
 func newTestImportService(repo *mock.VideoRepository, notifier *mock.Notifier, sources ...*model.MediaSource) *service.ImportService {
 	return service.NewImportService(service.ImportServiceDeps{
 		Videos: repo, Sources: mock.MediaSources(sources), Media: service.NewMediaProcessor(&mock.MediaTool{}, &mock.MinIOClient{}), Notifier: notifier,
-		Lane: service.NewJobRunner(), Keyframes: &mock.KeyframeIndexer{},
+		Lane: service.NewJobRunner(), Keyframes: &mock.KeyframeIndexer{}, Storyboards: &mock.Storyboards{},
 	})
 }

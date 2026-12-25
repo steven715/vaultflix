@@ -7,9 +7,11 @@ import { Video, videoFeatures } from '@videojs/react/video'
 import { VideoSkin } from '@/components/videojs/video/skin'
 import EndScreen from '@/components/player/EndScreen'
 import type { NextVideo } from '@/components/player/EndScreen'
+import type { Storyboard } from '@/types'
 import HoldToSpeedUp from '@/components/player/HoldToSpeedUp'
 import MediaSessionBridge from '@/components/player/MediaSessionBridge'
 import NextButton from '@/components/player/NextButton'
+import StoryboardTrack from '@/components/player/StoryboardTrack'
 import TheaterButton from '@/components/player/TheaterButton'
 import { applyPlayerPreferences, rememberPlaybackRate, rememberVolume } from '@/lib/playerPreferences'
 
@@ -64,6 +66,10 @@ interface PlayerFrameProps extends VideoProps {
   videoId?: string
   next?: PlayerNext
   theater?: PlayerTheater
+  /** The Video's Storyboard: the scrub bar previews the frame under the pointer. */
+  storyboard?: Storyboard
+  /** The Video's length, so the Storyboard's last frame covers its tail. */
+  durationSeconds?: number
 }
 
 /**
@@ -78,6 +84,8 @@ export default function PlayerFrame({
   videoId,
   next,
   theater,
+  storyboard,
+  durationSeconds = 0,
   ...videoProps
 }: PlayerFrameProps) {
   // The press-and-hold speed is temporary: it must not become the remembered
@@ -114,6 +122,7 @@ export default function PlayerFrame({
           <HoldToSpeedUp onHoldRateChange={handleHoldRateChange} />
           <MediaSessionBridge title={title} artworkUrl={artworkUrl} onNext={next?.onPlay} />
         </VideoSkin>
+        {storyboard && <StoryboardTrack key={videoId} storyboard={storyboard} durationSeconds={durationSeconds} />}
       </Player>
     </I18nProvider>
   )

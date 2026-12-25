@@ -17,6 +17,13 @@ const (
 	// before its real expiry — that protects callers (browsers) from racing a
 	// 403 right after consuming the URL.
 	presignCacheLeeway = 5 * time.Minute
+	// A Storyboard sprite URL is used long after the page received it: the
+	// player only loads a sprite when the viewer scrubs into it, which can be
+	// hours into a long Video. Every URL handed out is valid for at least
+	// storyboardURLMinValidity, and stays the same for the rest of
+	// storyboardURLExpiry so the browser can cache the image.
+	storyboardURLExpiry      = 24 * time.Hour
+	storyboardURLMinValidity = 12 * time.Hour
 )
 
 // MinIOClient defines the contract for object storage operations.
@@ -34,6 +41,12 @@ type MinIOClient interface {
 	GenerateActressAvatarPresignedURL(ctx context.Context, objectKey string, expiry time.Duration) (string, error)
 	DeleteThumbnail(ctx context.Context, objectKey string) error
 	DeletePreview(ctx context.Context, objectKey string) error
+	UploadStoryboardSprite(ctx context.Context, objectKey, filePath string) error
+	// GenerateStoryboardSpriteURL returns a URL that stays valid for at least
+	// storyboardURLMinValidity: sprites load as the viewer scrubs, hours after
+	// the page got the URL.
+	GenerateStoryboardSpriteURL(ctx context.Context, objectKey string) (string, error)
+	DeleteStoryboardSprite(ctx context.Context, objectKey string) error
 }
 
 type minIOService struct {
@@ -162,7 +175,19 @@ func (s *minIOService) presignCached(ctx context.Context, bucket, cachePrefix, e
 	if expiry == 0 {
 		expiry = defaultPresignedExpiry
 	}
+	return s.presignCachedFor(ctx, bucket, cachePrefix, errLabel, objectKey, presignLifetime{expiry: expiry, cacheTTL: expiry - presignCacheLeeway})
+}
 
+// presignLifetime is how long a presigned URL is valid and how long it is
+// handed out from the cache; the difference is the validity every caller is
+// guaranteed.
+type presignLifetime struct {
+	expiry   time.Duration
+	cacheTTL time.Duration
+}
+
+func (s *minIOService) presignCachedFor(ctx context.Context, bucket, cachePrefix, errLabel, objectKey string, life presignLifetime) (string, error) {
+	expiry := life.expiry
 	cacheKey := cachePrefix + ":" + objectKey
 	if cached, ok := s.urlCache.Get(cacheKey); ok {
 		return cached, nil
@@ -174,8 +199,8 @@ func (s *minIOService) presignCached(ctx context.Context, bucket, cachePrefix, e
 	}
 	relative := toRelativeMinIOURL(presignedURL)
 
-	if ttl := expiry - presignCacheLeeway; ttl > 0 {
-		s.urlCache.Set(cacheKey, relative, ttl)
+	if life.cacheTTL > 0 {
+		s.urlCache.Set(cacheKey, relative, life.cacheTTL)
 	}
 	return relative, nil
 }
@@ -202,4 +227,19 @@ func (s *minIOService) DeleteThumbnail(ctx context.Context, objectKey string) er
 
 func (s *minIOService) DeletePreview(ctx context.Context, objectKey string) error {
 	return s.deleteObject(ctx, s.previewBucket, objectKey)
+}
+
+// Storyboard sprites share the thumbnail bucket, like Covers and Avatars.
+
+func (s *minIOService) UploadStoryboardSprite(ctx context.Context, objectKey, filePath string) error {
+	return s.uploadImage(ctx, objectKey, filePath, "storyboard sprite")
+}
+
+func (s *minIOService) GenerateStoryboardSpriteURL(ctx context.Context, objectKey string) (string, error) {
+	return s.presignCachedFor(ctx, s.thumbnailBucket, "storyboard", "storyboard sprite", objectKey,
+		presignLifetime{expiry: storyboardURLExpiry, cacheTTL: storyboardURLExpiry - storyboardURLMinValidity})
+}
+
+func (s *minIOService) DeleteStoryboardSprite(ctx context.Context, objectKey string) error {
+	return s.deleteObject(ctx, s.thumbnailBucket, objectKey)
 }

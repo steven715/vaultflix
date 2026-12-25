@@ -39,7 +39,7 @@
     - [x] 操作手感（2026-12-25）：±10 秒按鈕、長按 2x、記住倍速、全螢幕轉橫向（僅 Android）、全螢幕顯示片名、鎖定畫面／耳機控制（Media Session）、快捷鍵整頁生效且統一為 10 秒。skin 原始碼已放進 repo（`web/src/components/videojs/`）。未在實機手機與 Safari 上驗證。
     - [x] 自動連播（2026-12-25）：播完倒數 8 秒後播 Up Next 的第一部（Autoplay Next，可關）、結尾畫面、「下一部」按鈕（Shift+N、鎖定畫面的下一首）、劇院模式（T）。「下一部」目前是隨機的 Up Next；要改成同 Performer／同 Maker 優先時，只要換 `PlayerPage` 挑 `nextVideo` 的地方。
     - [ ] 皮膚設計 pass：目前只套了強調色、圓角、邊框、字型，表面與文字色仍是 skin 預設
-    - [ ] 進度條預覽圖 — 要動後端，見 #116
+    - [x] 進度條預覽圖（Storyboard，#116，ADR-0018）：Import 時產生，既有 Video 用 Storyboard Backfill 補。未在實機手機與 Safari 上驗證。
     - [ ] Safari 原生 HLS 路徑在新控制列下未實測
 
 - [ ] **ABR（自適應位元率）** — 依頻寬在多位元率階梯間自動切換，改善外網緩衝體驗。

@@ -24,11 +24,14 @@ type mediaDeriver interface {
 	MakePreview(ctx context.Context, f model.MediaFile) (string, error)
 }
 
-// processOneFile registers one scanned file as a Video and builds its Keyframe
-// Index if it plays by remux. Returns model.ErrJobItemSkipped when the file is
-// already registered, or a wrapped error naming the file when it can't be
-// registered. A Keyframe Index that can't be built only logs: a play probes it
-// again (after KeyframeService's cooldown when the file itself was to blame).
+// processOneFile registers one scanned file as a Video, builds its Keyframe
+// Index if it plays by remux, and its Storyboard. Returns
+// model.ErrJobItemSkipped when the file is already registered, or a wrapped
+// error naming the file when it can't be registered. A Keyframe Index that
+// can't be built only logs: a play probes it again (after KeyframeService's
+// cooldown when the file itself was to blame). A Storyboard that can't be
+// built only logs too: the Video plays without scrub previews until the
+// Storyboard Backfill makes one.
 func (s *ImportService) processOneFile(ctx context.Context, source *model.MediaSource, filePath string) error {
 	filename := filepath.Base(filePath)
 
@@ -58,6 +61,9 @@ func (s *ImportService) processOneFile(ctx context.Context, source *model.MediaS
 
 	if err := s.keyframes.EnsureIndex(ctx, video, filePath); err != nil {
 		slog.Warn("keyframe index not built at import", "video_id", video.ID, "file", filename, "error", err)
+	}
+	if err := s.storyboards.Build(ctx, video, filePath); err != nil {
+		slog.Warn("storyboard not built at import", "video_id", video.ID, "file", filename, "error", err)
 	}
 	slog.Info("video imported",
 		"video_id", video.ID, "file", filename, "source_id", source.ID, "file_path", relPath,

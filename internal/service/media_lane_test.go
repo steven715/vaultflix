@@ -19,11 +19,12 @@ type laneSources struct {
 func mediaLaneDeps(t *testing.T, repo *mock.VideoRepository, sources ...*model.MediaSource) MediaLaneDeps {
 	t.Helper()
 	return MediaLaneDeps{
-		Videos:    repo,
-		Sources:   laneSources{MediaSources: sources, MediaFileResolver: mock.ResolveUnder(t.TempDir())},
-		Media:     NewMediaProcessor(&mock.MediaTool{}, &mock.MinIOClient{}),
-		Keyframes: NewKeyframeService(newFakeKeyframeRepo()),
-		Notifier:  &mock.Notifier{},
+		Videos:      repo,
+		Sources:     laneSources{MediaSources: sources, MediaFileResolver: mock.ResolveUnder(t.TempDir())},
+		Media:       NewMediaProcessor(&mock.MediaTool{}, &mock.MinIOClient{}),
+		Keyframes:   NewKeyframeService(newFakeKeyframeRepo()),
+		Notifier:    &mock.Notifier{},
+		Storyboards: &mock.Storyboards{},
 	}
 }
 
@@ -58,7 +59,7 @@ func TestNewMediaLane_ImportAndBackfillShareTheLane(t *testing.T) {
 func TestNewMediaLane_ServesEveryBackfillKind(t *testing.T) {
 	lane := NewMediaLane(mediaLaneDeps(t, &mock.VideoRepository{}))
 
-	for _, kind := range []model.BackfillKind{model.BackfillPreview, model.BackfillCodec, model.BackfillKeyframe, model.BackfillCode} {
+	for _, kind := range []model.BackfillKind{model.BackfillPreview, model.BackfillCodec, model.BackfillKeyframe, model.BackfillCode, model.BackfillStoryboard} {
 		if lane.Backfill.tasks[kind] == nil {
 			t.Errorf("Backfill kind %q is not served", kind)
 		}
@@ -71,6 +72,7 @@ func TestNewImportService_MissingDependencyPanics(t *testing.T) {
 	full := ImportServiceDeps{
 		Videos: &mock.VideoRepository{}, Sources: mock.MediaSources{}, Media: NewMediaProcessor(&mock.MediaTool{}, &mock.MinIOClient{}),
 		Notifier: &mock.Notifier{}, Lane: NewJobRunner(), Keyframes: &mock.KeyframeIndexer{},
+		Storyboards: &mock.Storyboards{},
 	}
 	tests := []struct {
 		name string
@@ -79,6 +81,7 @@ func TestNewImportService_MissingDependencyPanics(t *testing.T) {
 		{"no Lane", func(d *ImportServiceDeps) { d.Lane = nil }},
 		{"no Keyframes", func(d *ImportServiceDeps) { d.Keyframes = nil }},
 		{"no Videos", func(d *ImportServiceDeps) { d.Videos = nil }},
+		{"no Storyboards", func(d *ImportServiceDeps) { d.Storyboards = nil }},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

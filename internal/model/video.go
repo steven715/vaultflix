@@ -43,6 +43,8 @@ type VideoDetail struct {
 	PlayMode        PlayMode `json:"play_mode"`
 	IsFavorited     bool     `json:"is_favorited"`
 	ProgressSeconds int      `json:"progress_seconds"`
+	// Storyboard is absent for a Video that has none (yet).
+	Storyboard *StoryboardView `json:"storyboard,omitempty"`
 }
 
 type UpdateVideoInput struct {
