@@ -204,6 +204,13 @@ TOTAL_BEFORE=$(echo "$LAST_PAGE_RESP" | jq -r '.total')
 
 assert_not_empty "取得待刪除影片 ID" "$DELETE_VIDEO_ID"
 
+# 刪除前記下它的 Storyboard sprite（照 nginx 的轉法直接問 MinIO，見 test_import.sh）
+SPRITE_URL=$(curl -s "${API_BASE}/api/videos/${DELETE_VIDEO_ID}" \
+    -H "Authorization: Bearer ${ADMIN_TOKEN}" | jq -r '.data.storyboard.sprite_urls[0] // empty')
+assert_not_empty "待刪除影片有 Storyboard sprite" "$SPRITE_URL"
+CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: localhost:9000" "http://minio:9000${SPRITE_URL#/minio}")
+assert_eq "刪除前 sprite 可下載" "200" "$CODE"
+
 # viewer 不能刪
 CODE=$(curl -s -o /dev/null -w "%{http_code}" -X DELETE "${API_BASE}/api/videos/${DELETE_VIDEO_ID}" \
     -H "Authorization: Bearer ${VIEWER_TOKEN}")
@@ -218,6 +225,10 @@ assert_eq "admin 刪除回 204" "204" "$CODE"
 CODE=$(curl -s -o /dev/null -w "%{http_code}" "${API_BASE}/api/videos/${DELETE_VIDEO_ID}" \
     -H "Authorization: Bearer ${ADMIN_TOKEN}")
 assert_eq "刪除後查詢回 404" "404" "$CODE"
+
+# Storyboard 的 sprite 跟著 Video 一起刪掉
+CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Host: localhost:9000" "http://minio:9000${SPRITE_URL#/minio}")
+assert_eq "刪除後 sprite 回 404" "404" "$CODE"
 
 # 總數減少
 TOTAL_AFTER=$(curl -s "${API_BASE}/api/videos?page_size=1" \

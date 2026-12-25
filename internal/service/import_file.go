@@ -30,7 +30,7 @@ type mediaDeriver interface {
 // error naming the file when it can't be registered. A Keyframe Index that
 // can't be built only logs: a play probes it again (after KeyframeService's
 // cooldown when the file itself was to blame). A Storyboard that can't be
-// built only logs too: the Video plays without scrub previews until the
+// built only logs too: the Video plays with a scrub bar that shows only the time until the
 // Storyboard Backfill makes one.
 func (s *ImportService) processOneFile(ctx context.Context, source *model.MediaSource, filePath string) error {
 	filename := filepath.Base(filePath)

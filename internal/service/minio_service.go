@@ -175,32 +175,39 @@ func (s *minIOService) presignCached(ctx context.Context, bucket, cachePrefix, e
 	if expiry == 0 {
 		expiry = defaultPresignedExpiry
 	}
-	return s.presignCachedFor(ctx, bucket, cachePrefix, errLabel, objectKey, presignLifetime{expiry: expiry, cacheTTL: expiry - presignCacheLeeway})
+	return s.presign(ctx, presignRequest{
+		bucket: bucket, cachePrefix: cachePrefix, errLabel: errLabel, objectKey: objectKey,
+		expiry: expiry, cacheTTL: expiry - presignCacheLeeway,
+	})
 }
 
-// presignLifetime is how long a presigned URL is valid and how long it is
-// handed out from the cache; the difference is the validity every caller is
-// guaranteed.
-type presignLifetime struct {
-	expiry   time.Duration
-	cacheTTL time.Duration
+// presignRequest names the object to sign a GET URL for and how long the URL
+// lives: valid for expiry, handed out from the cache for cacheTTL. The
+// difference is the validity every caller is guaranteed. The cache key is
+// "<cachePrefix>:<objectKey>"; errLabel names the kind of object in errors.
+type presignRequest struct {
+	bucket      string
+	cachePrefix string
+	errLabel    string
+	objectKey   string
+	expiry      time.Duration
+	cacheTTL    time.Duration
 }
 
-func (s *minIOService) presignCachedFor(ctx context.Context, bucket, cachePrefix, errLabel, objectKey string, life presignLifetime) (string, error) {
-	expiry := life.expiry
-	cacheKey := cachePrefix + ":" + objectKey
+func (s *minIOService) presign(ctx context.Context, r presignRequest) (string, error) {
+	cacheKey := r.cachePrefix + ":" + r.objectKey
 	if cached, ok := s.urlCache.Get(cacheKey); ok {
 		return cached, nil
 	}
 
-	presignedURL, err := s.presignClient.PresignedGetObject(ctx, bucket, objectKey, expiry, url.Values{})
+	presignedURL, err := s.presignClient.PresignedGetObject(ctx, r.bucket, r.objectKey, r.expiry, url.Values{})
 	if err != nil {
-		return "", fmt.Errorf("failed to generate presigned url for %s %s: %w", errLabel, objectKey, err)
+		return "", fmt.Errorf("failed to generate presigned url for %s %s: %w", r.errLabel, r.objectKey, err)
 	}
 	relative := toRelativeMinIOURL(presignedURL)
 
-	if life.cacheTTL > 0 {
-		s.urlCache.Set(cacheKey, relative, life.cacheTTL)
+	if r.cacheTTL > 0 {
+		s.urlCache.Set(cacheKey, relative, r.cacheTTL)
 	}
 	return relative, nil
 }
@@ -236,8 +243,10 @@ func (s *minIOService) UploadStoryboardSprite(ctx context.Context, objectKey, fi
 }
 
 func (s *minIOService) GenerateStoryboardSpriteURL(ctx context.Context, objectKey string) (string, error) {
-	return s.presignCachedFor(ctx, s.thumbnailBucket, "storyboard", "storyboard sprite", objectKey,
-		presignLifetime{expiry: storyboardURLExpiry, cacheTTL: storyboardURLExpiry - storyboardURLMinValidity})
+	return s.presign(ctx, presignRequest{
+		bucket: s.thumbnailBucket, cachePrefix: "storyboard", errLabel: "storyboard sprite", objectKey: objectKey,
+		expiry: storyboardURLExpiry, cacheTTL: storyboardURLExpiry - storyboardURLMinValidity,
+	})
 }
 
 func (s *minIOService) DeleteStoryboardSprite(ctx context.Context, objectKey string) error {

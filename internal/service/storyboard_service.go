@@ -54,7 +54,7 @@ func NewStoryboardService(repo storyboardRepo, media storyboardMedia) *Storyboar
 // a wrapped error when the frames cannot be read, stored or recorded; v then
 // has no Storyboard and nothing is left in storage.
 func (s *StoryboardService) Build(ctx context.Context, v *model.Video, absPath string) error {
-	sb, err := s.media.MakeStoryboard(ctx, model.MediaFile{VideoID: v.ID, Path: absPath, DurationSeconds: v.DurationSeconds})
+	sb, err := s.media.MakeStoryboard(ctx, model.MediaFile{VideoID: v.ID, Path: absPath})
 	if err != nil {
 		return fmt.Errorf("failed to build storyboard of video %s: %w", v.ID, err)
 	}
@@ -85,7 +85,7 @@ func (s *StoryboardService) View(ctx context.Context, videoID string) (*model.St
 func (s *StoryboardService) Lookup(ctx context.Context, videoID string) (*model.Storyboard, error) {
 	sb, err := s.repo.Get(ctx, videoID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get storyboard of video %s: %w", videoID, err)
+		return nil, fmt.Errorf("storyboard of video %s: %w", videoID, err)
 	}
 	return sb, nil
 }
@@ -102,7 +102,7 @@ func (s *StoryboardService) RemoveSprites(ctx context.Context, sb *model.Storybo
 func (s *StoryboardService) ListVideosMissing(ctx context.Context) ([]model.Video, error) {
 	videos, err := s.repo.ListVideosMissing(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to list videos missing storyboards: %w", err)
+		return nil, fmt.Errorf("storyboard backfill candidates: %w", err)
 	}
 	return videos, nil
 }

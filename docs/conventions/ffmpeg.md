@@ -31,9 +31,9 @@ ffmpeg CLI 的 input seek（`-ss` 在 `-i` 前）落點**不保證**等於請求
 Storyboard 這類「整支片每隔 N 秒取一格」的工作用 `-skip_frame nokey`（放在 `-i` 前面）單次讀完整個檔案，再用 `fps=1/N:round=down:start_time=0:eof_action=pass` 取樣（`storyboard_frames.go`）。
 
 - **不要每格 seek 一次。** 兩小時的影片是 700 多次 input seek，落點還各自不可信（見下節）。
-- **不要全解碼。** 只解 keyframe 時，片庫裡 2–4 小時的影片每支 18–41 秒；全解碼是數倍到數十倍。
+- **不要全解碼。** 只解 keyframe 時，片庫裡 2–4 小時的影片每支 18–41 秒（實測）；全解碼要把每一個 frame 都解出來，沒有實測，但不會比播放一遍的解碼量少。
 - **用 `-skip_frame nokey`，不用 `-discard nokey`。** 後者在 demuxer 丟封包，mp4 上更快（5–6 秒），但 1080p mkv 反而要 114 秒，avi 還會吐出一串解碼錯誤（2026-12-25 在 api 容器內以片庫 5 支樣本實測）。前者在所有容器上行為一致。
-- **代價是畫面不精確**：第 n 格是 `[n×N, (n+1)×N)` 內最後一個 keyframe；GOP 比間隔長時，該區間沿用上一格（`fps` 濾鏡補的）。所以這個做法只適用於「差一個間隔以內可以接受」的用途，不能拿來切 HLS Segment。
+- **代價是畫面不精確**：第 n 格是 `[n×N, (n+1)×N)` 內最後一個 keyframe；GOP 比間隔長時，該區間沿用上一格（`fps` 濾鏡補的）。片庫裡約三分之一的 Video 至少有一段 keyframe 間距超過 10 秒（ADR-0018 有數字）。所以這個做法只適用於「差一個間隔以內可以接受」的用途，不能拿來切 HLS Segment。
 - **`eof_action=pass` 不能省**：少了它，最後一個區間那一格會被丟掉。
 
 ## 內容對齊要測產物，不是測參數

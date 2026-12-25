@@ -55,7 +55,7 @@ func TestStoryboardService_Build_RecordsWhatWasStored(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
-	if want := []model.MediaFile{{VideoID: "v1", Path: "/mnt/host/D/a.mkv", DurationSeconds: 2050}}; !reflect.DeepEqual(media.made, want) {
+	if want := []model.MediaFile{{VideoID: "v1", Path: "/mnt/host/D/a.mkv"}}; !reflect.DeepEqual(media.made, want) {
 		t.Errorf("made from %+v, want %+v", media.made, want)
 	}
 	view, err := svc.View(context.Background(), "v1")

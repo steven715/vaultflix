@@ -43,7 +43,7 @@ func TestListVideos_DefaultPagination(t *testing.T) {
 	tagRepo := &mock.TagRepository{}
 	minioSvc := &mock.MinIOClient{}
 
-	svc := service.NewVideoService(videoRepo, &mock.MediaFileResolver{}, tagRepo, minioSvc)
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: &mock.MediaFileResolver{}, Tags: tagRepo, MinIO: minioSvc, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos", nil)
@@ -77,7 +77,7 @@ func TestListVideos_DefaultPagination(t *testing.T) {
 }
 
 func TestListVideos_InvalidPageSize(t *testing.T) {
-	svc := service.NewVideoService(&mock.VideoRepository{}, &mock.MediaFileResolver{}, &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: &mock.VideoRepository{}, Files: &mock.MediaFileResolver{}, Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos?page_size=999", nil)
@@ -98,7 +98,7 @@ func TestListVideos_InvalidPageSize(t *testing.T) {
 }
 
 func TestListVideos_InvalidSortBy(t *testing.T) {
-	svc := service.NewVideoService(&mock.VideoRepository{}, &mock.MediaFileResolver{}, &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: &mock.VideoRepository{}, Files: &mock.MediaFileResolver{}, Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos?sort_by=xxx", nil)
@@ -118,7 +118,7 @@ func TestListVideos_RandomSortAccepted(t *testing.T) {
 			return []model.Video{}, 0, nil
 		},
 	}
-	svc := service.NewVideoService(videoRepo, &mock.MediaFileResolver{}, &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: &mock.MediaFileResolver{}, Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos?sort_by=random", nil)
@@ -155,7 +155,7 @@ func TestGetVideo_Success(t *testing.T) {
 		},
 	}
 
-	svc := service.NewVideoService(videoRepo, &mock.MediaFileResolver{}, tagRepo, minioSvc)
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: &mock.MediaFileResolver{}, Tags: tagRepo, MinIO: minioSvc, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos/vid-1", nil)
@@ -192,7 +192,7 @@ func TestGetVideo_NotFound(t *testing.T) {
 	tagRepo := &mock.TagRepository{}
 	minioSvc := &mock.MinIOClient{}
 
-	svc := service.NewVideoService(videoRepo, &mock.MediaFileResolver{}, tagRepo, minioSvc)
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: &mock.MediaFileResolver{}, Tags: tagRepo, MinIO: minioSvc, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos/nonexistent", nil)
@@ -232,7 +232,7 @@ func TestDeleteVideo_Success(t *testing.T) {
 		},
 	}
 
-	svc := service.NewVideoService(videoRepo, &mock.MediaFileResolver{}, tagRepo, minioSvc)
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: &mock.MediaFileResolver{}, Tags: tagRepo, MinIO: minioSvc, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodDelete, "/api/videos/vid-1", nil)
@@ -248,7 +248,7 @@ func TestDeleteVideo_Success(t *testing.T) {
 }
 
 func TestListVideos_InvalidTagIDs(t *testing.T) {
-	svc := service.NewVideoService(&mock.VideoRepository{}, &mock.MediaFileResolver{}, &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := service.NewVideoService(service.VideoServiceDeps{Videos: &mock.VideoRepository{}, Files: &mock.MediaFileResolver{}, Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 	r, _ := setupVideoRouter(svc)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/videos?tag_ids=abc,def", nil)
@@ -506,9 +506,9 @@ func TestStreamVideo(t *testing.T) {
 				}
 				mediaSourceSvc = service.NewMediaSourceService(mediaSourceRepo, tmpDir)
 			}
-			videoSvc := service.NewVideoService(videoRepo, &mock.MediaFileResolver{}, tagRepo, minioSvc)
+			videoSvc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: &mock.MediaFileResolver{}, Tags: tagRepo, MinIO: minioSvc, Storyboards: &mock.Storyboards{}})
 			if mediaSourceSvc != nil {
-				videoSvc = service.NewVideoService(videoRepo, mediaSourceSvc, tagRepo, minioSvc)
+				videoSvc = service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: mediaSourceSvc, Tags: tagRepo, MinIO: minioSvc, Storyboards: &mock.Storyboards{}})
 			}
 
 			r, _ := setupStreamRouter(videoSvc, mediaSourceSvc, "")
@@ -581,7 +581,7 @@ func TestStream_XAccelRedirect(t *testing.T) {
 		},
 	}
 	mediaSourceSvc := service.NewMediaSourceService(mediaSourceRepo, mountPrefix)
-	videoSvc := service.NewVideoService(videoRepo, mediaSourceSvc, tagRepo, &mock.MinIOClient{})
+	videoSvc := service.NewVideoService(service.VideoServiceDeps{Videos: videoRepo, Files: mediaSourceSvc, Tags: tagRepo, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 
 	r, _ := setupStreamRouter(videoSvc, mediaSourceSvc, xaccelPrefix)
 

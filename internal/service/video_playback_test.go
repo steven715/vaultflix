@@ -23,7 +23,7 @@ func playbackVideoRepo(v *model.Video) *mock.VideoRepository {
 func TestResolvePlayback_ReturnsPathAndPlayMode(t *testing.T) {
 	v := &model.Video{ID: "v1", OriginalFilename: "a.mkv", VideoCodec: "h264", AudioCodec: "aac",
 		MimeType: "video/x-matroska", SourceID: strPtr("s1"), FilePath: strPtr("sub/a.mkv")}
-	svc := NewVideoService(playbackVideoRepo(v), mock.ResolveUnder("/mnt/host/D"), &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := NewVideoService(VideoServiceDeps{Videos: playbackVideoRepo(v), Files: mock.ResolveUnder("/mnt/host/D"), Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 
 	src, err := svc.ResolvePlayback(context.Background(), "v1")
 	if err != nil {
@@ -36,7 +36,7 @@ func TestResolvePlayback_ReturnsPathAndPlayMode(t *testing.T) {
 }
 
 func TestResolvePlayback_VideoMissing(t *testing.T) {
-	svc := NewVideoService(playbackVideoRepo(nil), mock.ResolveUnder("/mnt/host/D"), &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := NewVideoService(VideoServiceDeps{Videos: playbackVideoRepo(nil), Files: mock.ResolveUnder("/mnt/host/D"), Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 	if _, err := svc.ResolvePlayback(context.Background(), "v1"); !errors.Is(err, model.ErrNotFound) {
 		t.Errorf("err = %v, want ErrNotFound", err)
 	}
@@ -55,7 +55,7 @@ func TestResolvePlayback_IntegrityProblemsAreNotNotFound(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := NewVideoService(playbackVideoRepo(tt.video), tt.files, &mock.TagRepository{}, &mock.MinIOClient{})
+			svc := NewVideoService(VideoServiceDeps{Videos: playbackVideoRepo(tt.video), Files: tt.files, Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 			_, err := svc.ResolvePlayback(context.Background(), "v1")
 			if err == nil || errors.Is(err, model.ErrNotFound) {
 				t.Errorf("err = %v, want an error that is not ErrNotFound", err)
@@ -66,7 +66,7 @@ func TestResolvePlayback_IntegrityProblemsAreNotNotFound(t *testing.T) {
 
 func TestResolvePlayback_PropagatesResolveError(t *testing.T) {
 	v := &model.Video{ID: "v1", OriginalFilename: "a.mkv", SourceID: strPtr("s1"), FilePath: strPtr("a.mkv")}
-	svc := NewVideoService(playbackVideoRepo(v), mock.ResolveFailing(model.ErrMediaSourceDisabled), &mock.TagRepository{}, &mock.MinIOClient{})
+	svc := NewVideoService(VideoServiceDeps{Videos: playbackVideoRepo(v), Files: mock.ResolveFailing(model.ErrMediaSourceDisabled), Tags: &mock.TagRepository{}, MinIO: &mock.MinIOClient{}, Storyboards: &mock.Storyboards{}})
 
 	_, err := svc.ResolvePlayback(context.Background(), "v1")
 	if !errors.Is(err, model.ErrMediaSourceDisabled) {

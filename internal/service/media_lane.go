@@ -27,7 +27,7 @@ type MediaLaneDeps struct {
 	Keyframes keyframeIndexer
 	// Storyboards builds Storyboards and knows which Videos lack one
 	// (StoryboardService).
-	Storyboards storyboards
+	Storyboards storyboardBackfiller
 	Notifier    websocket.Notifier
 }
 

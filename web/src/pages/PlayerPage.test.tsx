@@ -16,6 +16,14 @@ vi.mock('../contexts/ToastContext', () => ({
   useToast: () => ({ info: vi.fn(), success: vi.fn(), error: vi.fn() }),
 }))
 
+// jsdom cannot create the player's text track, so what the page hands the
+// player is read from this stand-in. The real track is checked in a browser.
+vi.mock('../components/player/StoryboardTrack', () => ({
+  default: ({ storyboard, durationSeconds }: { storyboard: { frame_count: number }; durationSeconds: number }) => (
+    <div data-testid="storyboard-track" data-frames={storyboard.frame_count} data-duration={durationSeconds} />
+  ),
+}))
+
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { username: 'steven', role: 'admin' }, logout: vi.fn() }),
 }))
@@ -531,5 +539,71 @@ describe('PlayerPage moving on to the next video', () => {
     renderAt('/videos/v1')
     await screen.findByRole('heading', { name: 'T' })
     expect(screen.getByRole('button', { name: '預設檢視' })).toBeInTheDocument()
+  })
+})
+
+describe('PlayerPage Storyboard', () => {
+  const storyboard = (frames: number) => ({
+    interval_seconds: 10,
+    frame_width: 160,
+    frame_height: 90,
+    columns: 10,
+    rows: 10,
+    frame_count: frames,
+    sprite_urls: ['/minio/sprite-0.jpg'],
+  })
+
+  it("gives the player the Video's Storyboard and its length", async () => {
+    vi.mocked(videosApi.getVideo).mockResolvedValue({
+      ...base,
+      play_mode: 'direct',
+      duration_seconds: 120,
+      storyboard: storyboard(12),
+    } as never)
+    renderPlayer()
+    const track = await screen.findByTestId('storyboard-track')
+    expect(track).toHaveAttribute('data-frames', '12')
+    expect(track).toHaveAttribute('data-duration', '120')
+  })
+
+  it('plays a Video that has no Storyboard without one', async () => {
+    vi.mocked(videosApi.getVideo).mockResolvedValue({ ...base, play_mode: 'direct' } as never)
+    const { container } = renderPlayer()
+    await screen.findByRole('heading', { name: 'T' })
+    expect(container.querySelector('video')).toBeTruthy()
+    expect(screen.queryByTestId('storyboard-track')).not.toBeInTheDocument()
+  })
+
+  it("never shows the previous Video's Storyboard on the next one", async () => {
+    let arrive: (video: unknown) => void = () => {}
+    vi.mocked(videosApi.getVideo).mockImplementation((id: string) =>
+      id === 'v1'
+        ? Promise.resolve({ ...base, play_mode: 'direct', storyboard: storyboard(12) } as never)
+        : new Promise((resolve) => {
+            arrive = resolve as (video: unknown) => void
+          }),
+    )
+    function Nav() {
+      const navigate = useNavigate()
+      return <button onClick={() => navigate('/watch/v2')}>go v2</button>
+    }
+    render(
+      <MemoryRouter initialEntries={['/watch/v1']}>
+        <Nav />
+        <Routes>
+          <Route path="/watch/:id" element={<PlayerPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await screen.findByTestId('storyboard-track')
+
+    fireEvent.click(screen.getByText('go v2'))
+    await waitFor(() => expect(videosApi.getVideo).toHaveBeenLastCalledWith('v2'))
+    expect(screen.queryByTestId('storyboard-track')).not.toBeInTheDocument()
+
+    await act(async () => {
+      arrive({ ...base, id: 'v2', play_mode: 'direct', storyboard: storyboard(30) })
+    })
+    expect(await screen.findByTestId('storyboard-track')).toHaveAttribute('data-frames', '30')
   })
 })

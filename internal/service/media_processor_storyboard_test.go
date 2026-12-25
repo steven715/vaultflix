@@ -62,7 +62,7 @@ func makeStoryboard(t *testing.T, frames int) (*model.Storyboard, *spriteStore, 
 	tool := &mock.MediaTool{Dir: t.TempDir(), StoryboardFrames: frames}
 	store := newSpriteStore(t)
 	sb, err := NewMediaProcessor(tool, store).MakeStoryboard(context.Background(),
-		model.MediaFile{VideoID: "v1", Path: "/mnt/host/D/a.mkv", DurationSeconds: frames * 10})
+		model.MediaFile{VideoID: "v1", Path: "/mnt/host/D/a.mkv"})
 	if err != nil {
 		t.Fatalf("MakeStoryboard: %v", err)
 	}

@@ -155,7 +155,7 @@ func TestImportStartAsync_BuildsAStoryboardForEveryVideo(t *testing.T) {
 }
 
 // A Video whose Storyboard can't be built is still imported: it plays without
-// scrub previews until the Storyboard Backfill makes one.
+// pictures on its scrub bar until the Storyboard Backfill makes one.
 func TestImportStartAsync_StoryboardFailureStillImports(t *testing.T) {
 	f, source := newImportFixture(t, map[string][]byte{"a.mkv": mock.ProbeJSONFor(10, "h264", "aac")})
 	f.tool.StoryboardErr = errors.New("ffmpeg exit 1")

@@ -33,27 +33,28 @@ type videoStoryboards interface {
 	RemoveSprites(ctx context.Context, sb *model.Storyboard)
 }
 
-func NewVideoService(videoRepo repository.VideoRepository, files mediaFileResolver, tagRepo repository.TagRepository, minioSvc MinIOClient) *VideoService {
-	return &VideoService{
-		videoRepo: videoRepo,
-		files:     files,
-		tagRepo:   tagRepo,
-		minioSvc:  minioSvc,
-	}
+// VideoServiceDeps is what a VideoService is built from; every field is required.
+type VideoServiceDeps struct {
+	Videos      repository.VideoRepository
+	Files       mediaFileResolver
+	Tags        repository.TagRepository
+	MinIO       MinIOClient
+	Storyboards videoStoryboards
 }
 
-// SetStoryboards injects the Storyboards a Video detail carries and a deleted
-// Video takes with it. Without it Videos are served without a Storyboard.
-func (s *VideoService) SetStoryboards(storyboards videoStoryboards) {
-	s.storyboards = storyboards
+func NewVideoService(d VideoServiceDeps) *VideoService {
+	return &VideoService{
+		videoRepo:   d.Videos,
+		files:       d.Files,
+		tagRepo:     d.Tags,
+		minioSvc:    d.MinIO,
+		storyboards: d.Storyboards,
+	}
 }
 
 // storyboardView returns the Storyboard to show for a Video, or nil when it
-// has none or it cannot be read: the Video still plays, without scrub previews.
+// has none or it cannot be read: the Video still plays, its scrub bar showing only the time.
 func (s *VideoService) storyboardView(ctx context.Context, videoID string) *model.StoryboardView {
-	if s.storyboards == nil {
-		return nil
-	}
 	view, err := s.storyboards.View(ctx, videoID)
 	if err != nil {
 		if !errors.Is(err, model.ErrNotFound) {
@@ -68,9 +69,6 @@ func (s *VideoService) storyboardView(ctx context.Context, videoID string) *mode
 // Video is deleted, or nil when there is none (or it cannot be read: the
 // sprites are then left behind, as any other best-effort cleanup).
 func (s *VideoService) storyboardToRemove(ctx context.Context, videoID string) *model.Storyboard {
-	if s.storyboards == nil {
-		return nil
-	}
 	sb, err := s.storyboards.Lookup(ctx, videoID)
 	if err != nil {
 		if !errors.Is(err, model.ErrNotFound) {

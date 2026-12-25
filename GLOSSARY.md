@@ -105,7 +105,7 @@ Enrichment 產出、尚待使用者接受或拒絕的一筆 Metadata 變更；�
 系統從影片剪出的短片段，用於瀏覽時預覽。
 
 **Storyboard**（進度條預覽圖）:
-一部 Video 每隔固定秒數取一格縮圖、依時間順序排成的一組圖，播放器在進度條上指到某個時間時顯示那一格。每格取自該區間內的 keyframe，所以畫面與指到的時間最多差一個間隔。
+一部 Video 每隔固定秒數取一格縮圖、依時間順序排成的一組圖，播放器在進度條上指到某個時間時顯示那一格。每格取自該區間內的 keyframe，畫面與指到的時間差在一個間隔內；該區間沒有 keyframe 時沿用前一個，差距就是 keyframe 的間距。
 _Avoid_: scrub preview, 裸用 thumbnails（Thumbnail 是另一個詞）, sprite（sprite 只是存放格子的圖檔）
 
 **Avatar**（頭像）:

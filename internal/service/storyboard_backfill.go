@@ -7,9 +7,9 @@ import (
 	"github.com/steven/vaultflix/internal/model"
 )
 
-// storyboards is what the Media Lane's Jobs need of Storyboards (implemented
-// by *StoryboardService).
-type storyboards interface {
+// storyboardBackfiller builds Storyboards and lists the Videos still missing
+// one: what the Media Lane's Jobs need (implemented by *StoryboardService).
+type storyboardBackfiller interface {
 	storyboardBuilder
 	// ListVideosMissing returns every Video with a file and no Storyboard, or
 	// a wrapped error.
@@ -20,12 +20,12 @@ type storyboards interface {
 // Storyboard for every Video that has none (imported before Storyboards
 // existed, or whose earlier attempt failed). BackfillRunner drives it.
 type StoryboardBackfill struct {
-	storyboards storyboards
+	storyboards storyboardBackfiller
 	files       mediaFileResolver
 }
 
 // NewStoryboardBackfill creates a StoryboardBackfill.
-func NewStoryboardBackfill(storyboards storyboards, files mediaFileResolver) *StoryboardBackfill {
+func NewStoryboardBackfill(storyboards storyboardBackfiller, files mediaFileResolver) *StoryboardBackfill {
 	return &StoryboardBackfill{storyboards: storyboards, files: files}
 }
 

@@ -29,10 +29,7 @@ func storyboardVideoService(storyboards videoStoryboards) (*VideoService, *[]str
 		},
 	}
 	tags := &mock.TagRepository{GetByVideoIDFunc: func(context.Context, string) ([]model.Tag, error) { return nil, nil }}
-	svc := NewVideoService(videos, &mock.MediaFileResolver{}, tags, &mock.MinIOClient{})
-	if storyboards != nil {
-		svc.SetStoryboards(storyboards)
-	}
+	svc := NewVideoService(VideoServiceDeps{Videos: videos, Files: &mock.MediaFileResolver{}, Tags: tags, MinIO: &mock.MinIOClient{}, Storyboards: storyboards})
 	return svc, deleted
 }
 
@@ -55,7 +52,7 @@ func TestVideoService_GetByID_CarriesTheStoryboard(t *testing.T) {
 	}
 }
 
-// The player reads these names; a rename here breaks scrub previews silently.
+// The player reads these names; a rename here silently leaves the scrub bar without pictures.
 func TestVideoService_GetByID_StoryboardJSONShape(t *testing.T) {
 	svc, _ := storyboardVideoService(&mock.Storyboards{Views: map[string]*model.StoryboardView{"v1": sampleView()}})
 	detail, err := svc.GetByID(context.Background(), "v1", "")
@@ -79,7 +76,6 @@ func TestVideoService_GetByID_WithoutAStoryboard(t *testing.T) {
 	}{
 		{"the Video has none", &mock.Storyboards{}},
 		{"it cannot be read", &mock.Storyboards{ViewErr: errors.New("minio down")}},
-		{"Storyboards are not wired", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
