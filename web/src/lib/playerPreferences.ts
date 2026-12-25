@@ -26,6 +26,7 @@ export function rememberVolume(el: HTMLMediaElement) {
   localStorage.setItem(VOLUME_KEY, String(el.volume))
 }
 
+/** Keeps the element's current speed: for later pages, and for this element's next reload. */
 export function rememberPlaybackRate(el: HTMLMediaElement) {
   el.defaultPlaybackRate = el.playbackRate
   localStorage.setItem(RATE_KEY, String(el.playbackRate))

@@ -8,6 +8,7 @@ import { PlayButton } from '@/components/videojs/ui/play-button';
 import { SeekButton } from '@/components/videojs/ui/seek-button';
 import { TimeSlider } from '@/components/videojs/ui/time-slider';
 import { VolumePopover } from '@/components/videojs/ui/volume-popover';
+import { SEEK_STEP_SECONDS } from '@/components/player/seekStep';
 import { cn } from '@/lib/resolve-class-name';
 
 import { VideoSettingsMenu } from '../menus/settings-menu';
@@ -79,10 +80,10 @@ export function NeutralVideoControls({ renderThumbnail }: NeutralVideoControlsPr
               <PlayButton className={'media-max-5xs:hidden!'} />
             </ButtonTooltip>
             <ButtonTooltip side="top">
-              <SeekButton seconds={-10} className={'media-max-md:hidden!'} />
+              <SeekButton seconds={-SEEK_STEP_SECONDS} className={'media-max-xs:hidden!'} />
             </ButtonTooltip>
             <ButtonTooltip side="top">
-              <SeekButton seconds={10} className={'media-max-md:hidden!'} />
+              <SeekButton seconds={SEEK_STEP_SECONDS} className={'media-max-xs:hidden!'} />
             </ButtonTooltip>
             <VolumePopover className={'media-max-5xs:hidden'} showTooltip side="right" orientation="horizontal" />
             <Time.Group

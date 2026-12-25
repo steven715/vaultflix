@@ -48,14 +48,15 @@ interface PlayerFrameProps extends VideoProps {
  * itself stays with whoever holds `videoRef`.
  */
 export default function PlayerFrame({ videoRef, title, artworkUrl, overlay, ...videoProps }: PlayerFrameProps) {
-  // A press-and-hold speed-up is temporary: it must not become the remembered speed.
-  const speedUpActiveRef = useRef(false)
-  const handleSpeedUpChange = useCallback((active: boolean) => {
-    speedUpActiveRef.current = active
+  // The press-and-hold speed is temporary: it must not become the remembered
+  // speed. Any other speed set meanwhile is the viewer's choice and is kept.
+  const holdRateRef = useRef<number | null>(null)
+  const handleHoldRateChange = useCallback((rate: number | null) => {
+    holdRateRef.current = rate
   }, [])
 
   function handleRateChange(e: SyntheticEvent<HTMLVideoElement>) {
-    if (!speedUpActiveRef.current) rememberPlaybackRate(e.currentTarget)
+    if (e.currentTarget.playbackRate !== holdRateRef.current) rememberPlaybackRate(e.currentTarget)
   }
 
   return (
@@ -75,7 +76,7 @@ export default function PlayerFrame({ videoRef, title, artworkUrl, overlay, ...v
             onRateChange={handleRateChange}
           />
           {overlay}
-          <HoldToSpeedUp onActiveChange={handleSpeedUpChange} />
+          <HoldToSpeedUp onHoldRateChange={handleHoldRateChange} />
           <MediaSessionBridge title={title} artworkUrl={artworkUrl} />
         </VideoSkin>
       </Player>

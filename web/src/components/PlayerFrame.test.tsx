@@ -19,9 +19,9 @@ function markPlaying(video: HTMLVideoElement) {
 }
 
 // jsdom has no PointerEvent: build one from a MouseEvent.
-function pointer(type: 'pointerdown' | 'pointerup', target: Element | Window) {
+function pointer(type: 'pointerdown' | 'pointerup', target: Element | Window, pointerId = 1) {
   const event = new MouseEvent(type, { bubbles: true, button: 0 })
-  Object.assign(event, { isPrimary: true, pointerType: 'touch' })
+  Object.assign(event, { isPrimary: pointerId === 1, pointerType: 'touch', pointerId })
   fireEvent(target, event)
 }
 
@@ -33,6 +33,17 @@ function hold(ms: number) {
   act(() => {
     vi.advanceTimersByTime(ms)
   })
+}
+
+// After a press that must not speed up: a real hold on the picture still does,
+// so the first assertion did not pass just because nothing was listening.
+function expectHoldWorks(video: HTMLVideoElement) {
+  pointer('pointerup', window)
+  press(video)
+  hold(500)
+  expect(video.playbackRate).toBe(2)
+  pointer('pointerup', window)
+  expect(video.playbackRate).toBe(1)
 }
 
 beforeEach(() => localStorage.clear())
@@ -101,6 +112,7 @@ describe('PlayerFrame press and hold', () => {
     hold(1000)
 
     expect(video.playbackRate).toBe(1)
+    expectHoldWorks(video)
   })
 
   it('leaves a held control alone', () => {
@@ -111,6 +123,60 @@ describe('PlayerFrame press and hold', () => {
     hold(1000)
 
     expect(video.playbackRate).toBe(1)
+    expectHoldWorks(video)
+  })
+
+  it('leaves a press on the progress bar alone, also off its thumb', () => {
+    const { video, player } = renderFrame()
+    markPlaying(video)
+
+    press(player.querySelector('[role="slider"]')!.parentElement!)
+    hold(1000)
+
+    expect(video.playbackRate).toBe(1)
+    expectHoldWorks(video)
+  })
+
+  it('ends when the video pauses, before the release', () => {
+    const { video } = renderFrame()
+    markPlaying(video)
+    press(video)
+    hold(500)
+    expect(video.playbackRate).toBe(2)
+
+    fireEvent.pause(video)
+
+    expect(video.playbackRate).toBe(1)
+    expect(screen.queryByText('2x 快轉中')).not.toBeInTheDocument()
+  })
+
+  it('keeps a speed the viewer picks during the hold', () => {
+    const { video } = renderFrame()
+    markPlaying(video)
+    press(video)
+    hold(500)
+
+    act(() => {
+      video.playbackRate = 1.75
+    })
+    fireEvent.rateChange(video)
+    pointer('pointerup', window)
+
+    expect(video.playbackRate).toBe(1.75)
+    expect(localStorage.getItem(RATE_KEY)).toBe('1.75')
+  })
+
+  it('is not ended by another finger lifting', () => {
+    const { video } = renderFrame()
+    markPlaying(video)
+    press(video)
+    hold(500)
+
+    pointer('pointerup', window, 2)
+    expect(video.playbackRate).toBe(2)
+
+    pointer('pointerup', window)
+    expect(video.playbackRate).toBe(1)
   })
 
   it('does not speed up a paused video', () => {
@@ -120,6 +186,8 @@ describe('PlayerFrame press and hold', () => {
     hold(1000)
 
     expect(video.playbackRate).toBe(1)
+    markPlaying(video)
+    expectHoldWorks(video)
   })
 })
 

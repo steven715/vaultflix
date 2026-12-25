@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { useMedia } from '@videojs/react'
-
-const SEEK_SECONDS = 10
+import { SEEK_STEP_SECONDS } from './seekStep'
 
 interface MediaSessionBridgeProps {
   title?: string
@@ -39,8 +38,8 @@ export default function MediaSessionBridge({ title, artworkUrl }: MediaSessionBr
     const handlers: [MediaSessionAction, MediaSessionActionHandler][] = [
       ['play', () => void el.play().catch(() => {})],
       ['pause', () => el.pause()],
-      ['seekbackward', (d) => seekBy(el, -(d.seekOffset ?? SEEK_SECONDS))],
-      ['seekforward', (d) => seekBy(el, d.seekOffset ?? SEEK_SECONDS)],
+      ['seekbackward', (d) => seekBy(el, -(d.seekOffset ?? SEEK_STEP_SECONDS))],
+      ['seekforward', (d) => seekBy(el, d.seekOffset ?? SEEK_STEP_SECONDS)],
       ['seekto', (d) => {
         if (d.seekTime != null) el.currentTime = d.seekTime
       }],
@@ -56,6 +55,8 @@ export default function MediaSessionBridge({ title, artworkUrl }: MediaSessionBr
     })
 
     function reportPosition() {
+      // Older Safari has the session but not its position state.
+      if (!('setPositionState' in session)) return
       if (!Number.isFinite(el.duration) || el.duration <= 0) return
       session.setPositionState({
         duration: el.duration,
@@ -69,6 +70,7 @@ export default function MediaSessionBridge({ title, artworkUrl }: MediaSessionBr
     return () => {
       positionEvents.forEach((name) => el.removeEventListener(name, reportPosition))
       registered.forEach(([action]) => session.setActionHandler(action, null))
+      if ('setPositionState' in session) session.setPositionState()
     }
   }, [media])
 

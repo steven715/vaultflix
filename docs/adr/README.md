@@ -29,5 +29,6 @@ Short, **immutable** notes capturing *why* a non-obvious architectural choice wa
 | [0014](0014-job-lanes.md) | Jobs run on in-memory Job Lanes that refuse, not queue | Accepted (supersedes 0003) |
 | [0015](0015-viewing-data-three-stores.md) | Keep Watch Progress, Watch Sessions and Playback Telemetry in three separate stores | Accepted |
 | [0016](0016-videojs-controls-around-stream-source.md) | Draw player controls with Video.js 10 around a `<video>` the Stream Source owns | Accepted |
+| [0017](0017-own-the-videojs-skin-source.md) | Keep the Video.js skin source in the repo | Accepted (amends 0016) |
 
 > Other living docs: [ROADMAP.md](../../ROADMAP.md) (what's next), [README.md](../../README.md) (what's built, how to run it), [GLOSSARY.md](../../GLOSSARY.md) (domain vocabulary).
