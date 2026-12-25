@@ -10,7 +10,8 @@ interface TheaterButtonProps {
 
 /**
  * Control-bar button (and the T key) for theater mode: the player takes the
- * page's full width. Only offered where the page has a side column to give up.
+ * page's full width. The page renders it only where it has a side column to
+ * give up, so the key does nothing elsewhere.
  */
 export default function TheaterButton({ active, onToggle }: TheaterButtonProps) {
   useHotkey({ keys: 't', target: 'document', repeatable: false, onActivate: onToggle })
@@ -18,7 +19,7 @@ export default function TheaterButton({ active, onToggle }: TheaterButtonProps) 
   const Glyph = active ? TheaterExitIcon : TheaterEnterIcon
   return (
     <ButtonTooltip side="top" label={`${label}（T）`}>
-      <Button aria-label={label} aria-pressed={active} onClick={onToggle} className="max-lg:hidden!">
+      <Button aria-label={label} aria-pressed={active} onClick={onToggle}>
         <Glyph className="size-media-icon drop-shadow-media-icon" />
       </Button>
     </ButtonTooltip>

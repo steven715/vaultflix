@@ -14,6 +14,17 @@ interface UseStreamSourceOptions {
 
 const LOADING: StreamState = { status: 'loading' }
 
+/**
+ * Where to start from, given the Watch Progress. A Video watched to its last
+ * seconds starts over: resuming there would end it at once (and with Autoplay
+ * Next, hand on to the next Video before anything was seen).
+ */
+export function resumePosition(progressSeconds: number, durationSeconds: number): number {
+  if (durationSeconds <= 0) return progressSeconds
+  const endMargin = Math.min(10, durationSeconds * 0.05)
+  return progressSeconds >= durationSeconds - endMargin ? 0 : progressSeconds
+}
+
 // useStreamSource runs a Stream Source for the current Video and mirrors its
 // state into React. A new Video (id / Play Mode) disposes the old source and
 // starts a fresh one.
@@ -31,11 +42,12 @@ export function useStreamSource({ mediaRef, video, ready, onPositionSet }: UseSt
   const onPositionSetRef = useRef(onPositionSet)
   // Watch Progress is read once, when a Video's source starts; a later refetch
   // of the same Video must not restart its stream.
-  const startAtRef = useRef(video?.progress_seconds ?? 0)
+  const startAt = resumePosition(video?.progress_seconds ?? 0, video?.duration_seconds ?? 0)
+  const startAtRef = useRef(startAt)
   useEffect(() => {
     onPositionSetRef.current = onPositionSet
-    startAtRef.current = video?.progress_seconds ?? 0
-  }, [onPositionSet, video?.progress_seconds])
+    startAtRef.current = startAt
+  }, [onPositionSet, startAt])
 
   useEffect(() => {
     const media = mediaRef.current

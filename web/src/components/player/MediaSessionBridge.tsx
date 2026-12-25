@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useEffectEvent } from 'react'
 import { useMedia } from '@videojs/react'
 import { SEEK_STEP_SECONDS } from './seekStep'
 
@@ -76,12 +76,14 @@ export default function MediaSessionBridge({ title, artworkUrl, onNext }: MediaS
     }
   }, [media])
 
+  const hasNext = onNext !== undefined
+  const next = useEffectEvent(() => onNext?.())
   useEffect(() => {
-    if (!('mediaSession' in navigator) || !onNext) return
+    if (!('mediaSession' in navigator) || !hasNext) return
     const session = navigator.mediaSession
-    session.setActionHandler('nexttrack', onNext)
+    session.setActionHandler('nexttrack', () => next())
     return () => session.setActionHandler('nexttrack', null)
-  }, [onNext])
+  }, [hasNext])
 
   return null
 }

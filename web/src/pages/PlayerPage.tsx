@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useNavigate, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { getVideo, listVideos } from '../api/videos'
 import { saveProgress } from '../api/watchHistory'
 import { addFavorite, removeFavorite } from '../api/favorites'
@@ -16,6 +16,7 @@ import { ChevronLeft, HeartIcon, HeartFilled, CheckIcon, ShareIcon } from '../co
 import { usePlaybackStats } from '../hooks/usePlaybackStats'
 import { useStreamSource } from '../hooks/useStreamSource'
 import { useStoredFlag } from '../hooks/useStoredFlag'
+import { useMatchMedia } from '../hooks/useMatchMedia'
 import { usePlaybackSession } from '../hooks/usePlaybackSession'
 import type { PositionReason, StreamFailure } from '../lib/streamSource'
 import { copyText } from '../lib/clipboard'
@@ -39,7 +40,9 @@ export default function PlayerPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [favorited, setFavorited] = useState(false)
-  const [upNext, setUpNext] = useState<VideoWithTags[]>([])
+  // Kept with the id it was sampled for: after moving on, the previous page's
+  // list stays on screen until the new one arrives, but is not "next" any more.
+  const [upNext, setUpNext] = useState<{ forId: string; items: VideoWithTags[] }>({ forId: '', items: [] })
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const videoRef = useRef<HTMLVideoElement>(null)
   const [autoplayNext, setAutoplayNext] = useStoredFlag('vaultflix-autoplay-next', true)
@@ -106,7 +109,7 @@ export default function PlayerPage() {
     listVideos({ page: 1, page_size: 6, sort_by: 'random' })
       .then((res) => {
         if (cancelled) return
-        setUpNext(res.data.filter((v) => v.id !== id).slice(0, 5))
+        setUpNext({ forId: id, items: res.data.filter((v) => v.id !== id).slice(0, 5) })
       })
       .catch((err) => console.warn('failed to load up-next', err))
     return () => {
@@ -144,15 +147,20 @@ export default function PlayerPage() {
   )
   const stream = useStreamSource({ mediaRef: videoRef, video, ready: !loading, onPositionSet: handlePositionSet })
 
-  // The next video is the first of Up Next. The list still holds the previous
-  // page's sample for a moment after moving on, so skip the current video.
-  const nextVideo = upNext.find((v) => v.id !== id)
+  // The next video is the first of this page's Up Next.
+  const nextVideo = upNext.forId === id ? upNext.items[0] : undefined
   const nextVideoId = nextVideo?.id
   const playNext = useCallback(() => {
     // Arriving this way starts playing without another click.
     if (nextVideoId) navigate(`/videos/${nextVideoId}`, { state: { autoplay: true } })
   }, [nextVideoId, navigate])
-  const arrivedByAutoplay = (location.state as { autoplay?: boolean } | null)?.autoplay === true
+  // Only on the way forward: the state stays in the history entry, and going
+  // back to it (or reloading) should not start playing by itself.
+  const navigationType = useNavigationType()
+  const arrivedByAutoplay =
+    navigationType === 'PUSH' && (location.state as { autoplay?: boolean } | null)?.autoplay === true
+  // Theater mode gives up the side column, which only wide pages have.
+  const hasSideColumn = useMatchMedia('(min-width: 1024px)')
 
   // Favorite toggle with optimistic UI
   const favoriteInFlightRef = useRef(false)
@@ -226,17 +234,18 @@ export default function PlayerPage() {
               videoRef={videoRef}
               preload="metadata"
               autoPlay={arrivedByAutoplay}
+              videoId={id}
               title={video.title}
               artworkUrl={video.thumbnail_url || undefined}
               next={
                 nextVideo && {
                   title: nextVideo.title,
                   thumbnailUrl: nextVideo.thumbnail_url || undefined,
-                  autoplay: autoplayNext,
+                  autoplayNext,
                   onPlay: playNext,
                 }
               }
-              theater={{ active: theater, onToggle: () => setTheater(!theater) }}
+              theater={hasSideColumn ? { active: theater, onToggle: () => setTheater(!theater) } : undefined}
               overlay={
                 <>
                   {hudVisible && <NetworkHud stats={stats} />}
@@ -319,7 +328,7 @@ export default function PlayerPage() {
               <h2 className="font-display text-lg font-bold text-cream">接著看</h2>
               <AutoplaySwitch on={autoplayNext} onChange={setAutoplayNext} />
             </div>
-            <UpNextList items={upNext} />
+            <UpNextList items={upNext.items} />
           </aside>
         </div>
       </Container>

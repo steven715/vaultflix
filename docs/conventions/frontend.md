@@ -213,7 +213,9 @@ Import Job、Backfill Job 這類背景作業的進度面板，條件寫成 `view
 - **疊在畫面上的東西放進 skin 裡面**（`PlayerFrame` 的 `overlay`）。放在外面的話全螢幕時看不到。要蓋過控制列的（如「準備中」）用 `z-40` 以上：skin 的中央播放鍵在 `z-30`。
 - **不該擋住控制列的疊層**（結尾畫面）放 `z-20` 並加 `data-interactive`：控制列在它上面，播完還能拖回去、離開全螢幕；`data-interactive` 讓 Video.js 不把點在它上面當成點畫面（否則點空白處會重播）。
 - **切換版面時 `<video>` 要留在 React 樹的同一個位置。** 劇院模式用同一個 grid 改欄位跨度，不是換一套 JSX：`PlayerFrame` 一旦重新掛載，Stream Source 會重新載入，播放就從頭來。
-- **「到了就播」用 router state**：Autoplay Next 導到下一部時帶 `state: { autoplay: true }`，頁面把它變成 `<video autoplay>`。不要在載入完成後自己呼叫 `play()`，那會和 Stream Source 的載入、續播搶時機。
+- **Autoplay Next 到達下一部時的「開頁就播」用 router state**：導過去時帶 `state: { autoplay: true }`，頁面把它變成 `<video autoplay>`。不要在載入完成後自己呼叫 `play()`，那會和 Stream Source 的載入、續播搶時機。state 會留在 history entry 裡，所以只在 `useNavigationType() === 'PUSH'` 時生效，上一頁與重整不會自己播。
+- **屬於「這一部」的東西跟著路由的 id 走，不跟著媒體事件走。** 結尾畫面以 `key={videoId}` 掛載：換片後到新影片載入（`emptied`）之間有一段空窗，倒數若還活著會從新頁面再跳一次。同理，Up Next 清單連同它是為哪個 id 抽的一起存，id 不符時不算「下一部」。
+- **看完的影片從頭播**（`resumePosition`）：Watch Progress 落在最後幾秒時不續播，否則一開就結束，Autoplay Next 會一路跳過看過的影片。
 - **skin 的 className 要帶 `h-auto`。** skin 自帶 `height: 100%`，在桌面版的 flex 欄位裡會被拉高，16:9 就壞了。
 - **語系只註冊 zh-TW**（`createI18n()` 不傳 loader）。預設的 `I18nProvider` 會讓 bundler 輸出全部 50 多個語系 chunk，PWA 會把它們全部 precache。
 - **快捷鍵只透過 Video.js 註冊**：內建動作寫在 skin 的 `video/behaviors/*hotkeys.tsx`，自己的動作在元件裡用 `useHotkey`（如 `NextButton` 的 Shift+N）。頁面不另外掛 `keydown`（兩邊各做一次，空白鍵會切換兩次、秒數也會不一致）。要在整頁生效的鍵加 `target="document"`；快轉／倒轉的秒數只有一個來源（`components/player/seekStep.ts`），按鈕、快捷鍵、雙擊、鎖定畫面都用它；頁面自己需要的鍵（上下、Home、End 用來捲動）與數字鍵（誤按一下就丟掉播放位置）留在播放器範圍內。焦點在輸入框、按鈕、連結上時 Video.js 會自動讓路。

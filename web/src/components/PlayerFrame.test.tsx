@@ -10,10 +10,11 @@ type FrameProps = Omit<ComponentProps<typeof PlayerFrame>, 'videoRef'>
 
 function renderFrame(props: FrameProps = {}) {
   const videoRef = createRef<HTMLVideoElement>()
-  render(<PlayerFrame videoRef={videoRef} {...props} />)
+  const { rerender } = render(<PlayerFrame videoRef={videoRef} {...props} />)
   const video = videoRef.current!
   const player = document.querySelector<HTMLElement>('[data-preset="video"]')!
-  return { video, player }
+  const update = (next: FrameProps) => rerender(<PlayerFrame videoRef={videoRef} {...next} />)
+  return { video, player, update }
 }
 
 // jsdom never plays: say so on the element itself.
@@ -245,12 +246,18 @@ describe('PlayerFrame media session', () => {
 
   it('offers the next video on the lock screen only when one follows', async () => {
     const onPlay = vi.fn()
-    renderFrame({ title: 'Evening film', next: { title: 'Second film', autoplay: true, onPlay } })
+    renderFrame({ title: 'Evening film', next: { title: 'Second film', autoplayNext: true, onPlay } })
     await waitFor(() => expect(handlers.nexttrack).toBeTruthy())
 
     handlers.nexttrack!({ action: 'nexttrack' })
 
     expect(onPlay).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not offer a next video on the lock screen when nothing follows', async () => {
+    renderFrame({ title: 'Evening film' })
+    await waitFor(() => expect(handlers.play).toBeTruthy())
+    expect(handlers.nexttrack).toBeUndefined()
   })
 
   it('hands the controls back when the player goes away', async () => {
@@ -275,7 +282,7 @@ describe('PlayerFrame end of the video', () => {
 
   function renderEnded(next?: Partial<NonNullable<FrameProps['next']>>) {
     const onPlay = vi.fn()
-    const frame = renderFrame(next && { next: { title: 'Second film', autoplay: true, onPlay, ...next } })
+    const frame = renderFrame(next && { next: { title: 'Second film', autoplayNext: true, onPlay, ...next } })
     fireEvent.ended(frame.video)
     return { ...frame, onPlay }
   }
@@ -308,7 +315,7 @@ describe('PlayerFrame end of the video', () => {
   })
 
   it('does not count down when moving on by itself is switched off', () => {
-    const { onPlay } = renderEnded({ autoplay: false })
+    const { onPlay } = renderEnded({ autoplayNext: false })
 
     seconds(20)
 
@@ -328,6 +335,37 @@ describe('PlayerFrame end of the video', () => {
     play.mockRestore()
   })
 
+  it('goes away as soon as the page is on another video, before that one loads', () => {
+    const onPlay = vi.fn()
+    const next = { title: 'Second film', autoplayNext: true, onPlay }
+    const { video, update } = renderFrame({ videoId: 'v1', next })
+    fireEvent.ended(video)
+    seconds(7)
+
+    // The viewer picked another video in the last second.
+    update({ videoId: 'v9', next: { ...next, title: 'Third film' } })
+    seconds(20)
+
+    expect(screen.queryByText(/秒後播放下一部/)).not.toBeInTheDocument()
+    expect(onPlay).not.toHaveBeenCalled()
+  })
+
+  it('moves on once even when the card outlives the countdown', () => {
+    const onPlay = vi.fn()
+    const next = { title: 'Second film', autoplayNext: true, onPlay }
+    const { video, update } = renderFrame({ videoId: 'v1', next })
+    fireEvent.ended(video)
+    seconds(8)
+    expect(onPlay).toHaveBeenCalledTimes(1)
+
+    // Up Next is replaced while the card is still up.
+    update({ videoId: 'v1' })
+    update({ videoId: 'v1', next: { ...next, title: 'Third film' } })
+    seconds(20)
+
+    expect(onPlay).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['play', 'seeking', 'emptied'] as const)('goes away on %s, without moving on', (name) => {
     const { video, onPlay } = renderEnded({})
 
@@ -342,19 +380,23 @@ describe('PlayerFrame end of the video', () => {
 describe('PlayerFrame next and theater controls', () => {
   it('moves on from the control bar and with Shift+N', async () => {
     const onPlay = vi.fn()
-    renderFrame({ next: { title: 'Second film', autoplay: true, onPlay } })
+    renderFrame({ next: { title: 'Second film', autoplayNext: true, onPlay } })
 
     fireEvent.click(screen.getByRole('button', { name: '下一部' }))
     expect(onPlay).toHaveBeenCalledTimes(1)
 
+    // The shortcut is registered from an effect: press until it answers, then
+    // check that one press is one move.
     await waitFor(() => {
       fireEvent.keyDown(document.body, { key: 'N', code: 'KeyN', shiftKey: true })
       expect(onPlay.mock.calls.length).toBeGreaterThan(1)
     })
-    // A plain "n" is not the shortcut.
     onPlay.mockClear()
+    fireEvent.keyDown(document.body, { key: 'N', code: 'KeyN', shiftKey: true })
+    expect(onPlay).toHaveBeenCalledTimes(1)
+    // A plain "n" is not the shortcut.
     fireEvent.keyDown(document.body, { key: 'n', code: 'KeyN' })
-    expect(onPlay).not.toHaveBeenCalled()
+    expect(onPlay).toHaveBeenCalledTimes(1)
   })
 
   it('has no next button when nothing follows', () => {
@@ -375,6 +417,14 @@ describe('PlayerFrame next and theater controls', () => {
       fireEvent.keyDown(document.body, { key: 't', code: 'KeyT' })
       expect(onToggle.mock.calls.length).toBeGreaterThan(1)
     })
+    onToggle.mockClear()
+    fireEvent.keyDown(document.body, { key: 't', code: 'KeyT' })
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
+  it('has no theater button or T key when the page does not offer theater mode', () => {
+    renderFrame()
+    expect(screen.queryByRole('button', { name: '劇院模式' })).not.toBeInTheDocument()
   })
 
   it('names the way back when theater mode is on', () => {

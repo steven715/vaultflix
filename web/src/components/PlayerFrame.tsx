@@ -37,17 +37,10 @@ const skinStyle = {
 // room for (the picture then sits between black bars).
 const theaterSize = 'aspect-video h-auto lg:max-h-[calc(100dvh-10rem)]'
 
-function noop() {}
-
 // The video's `src` is deliberately not accepted: the Stream Source sets it.
 type VideoProps = Pick<VideoHTMLAttributes<HTMLVideoElement>, 'preload' | 'autoPlay'>
 
-/** The video that follows this one, and how to move on to it. */
-export interface PlayerNext extends NextVideo {
-  /** Move on by itself when this video ends, after a countdown. */
-  autoplay: boolean
-  onPlay: () => void
-}
+export type PlayerNext = NextVideo
 
 /** Theater mode: the page gives the player its full width. */
 export interface PlayerTheater {
@@ -64,6 +57,11 @@ interface PlayerFrameProps extends VideoProps {
   artworkUrl?: string
   /** Layers drawn over the picture, inside the player so fullscreen keeps them. */
   overlay?: ReactNode
+  /**
+   * Which video the page is on. What belongs to one video (the end screen and
+   * its countdown) goes away the moment this changes, before the next one loads.
+   */
+  videoId?: string
   next?: PlayerNext
   theater?: PlayerTheater
 }
@@ -77,6 +75,7 @@ export default function PlayerFrame({
   title,
   artworkUrl,
   overlay,
+  videoId,
   next,
   theater,
   ...videoProps
@@ -110,7 +109,7 @@ export default function PlayerFrame({
             onVolumeChange={(e) => rememberVolume(e.currentTarget)}
             onRateChange={handleRateChange}
           />
-          <EndScreen next={next} autoplay={next?.autoplay ?? false} onPlayNext={next?.onPlay ?? noop} />
+          <EndScreen key={videoId} next={next} />
           {overlay}
           <HoldToSpeedUp onHoldRateChange={handleHoldRateChange} />
           <MediaSessionBridge title={title} artworkUrl={artworkUrl} onNext={next?.onPlay} />
