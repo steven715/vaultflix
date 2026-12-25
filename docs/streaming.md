@@ -69,6 +69,7 @@ HLS 路徑（remux 與 transcode）的單一入口是 `HLSService`（`internal/s
 - 播放端的選路、準備中輪詢、stream token 換新與跳回原位全在 Stream Source；PlayerPage 只看它回報的狀態
   （loading／preparing／playing／failed＋原因）。新的播放恢復規則加在 Stream Source 並用 fake media／fake Hls 測，
   不要回到頁面加 ref。
+- 控制列由 Video.js 繪製（ADR-0016），但它只畫控制列：`<video>` 的 `src` 與媒體錯誤仍歸 Stream Source。規則見 [frontend.md](conventions/frontend.md)「播放器控制列（Video.js）」。
 - **HLS 的 Stream Token 會在播放中過期**：manifest 只載入一次，每個 HLS Segment 網址帶的是當下的 token，
   超過 `STREAM_TOKEN_EXPIRY_MINUTES`（預設 60）後每個 segment 都是 401。hls.js 的 401 必須走與 `<video>` error
   相同的恢復（換一次 token → 重建 hls.js → 回到原位置），不能當 fatal。新增任何 HLS 錯誤處理時，
