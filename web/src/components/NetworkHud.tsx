@@ -30,7 +30,7 @@ function fmtMs(v: number | null): string {
 
 // NetworkHud is a purely presentational stats-for-nerds overlay. It reads a
 // PlaybackStats snapshot and renders it; it holds no state and never touches the
-// <video> element. pointer-events-none keeps native controls clickable through
+// <video> element. pointer-events-none keeps the player's controls clickable through
 // the overlay.
 export default function NetworkHud({ stats }: { stats: PlaybackStats }) {
   const style = FAMILY_STYLE[stats.family]

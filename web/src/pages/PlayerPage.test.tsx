@@ -402,3 +402,41 @@ describe('PlayerPage telemetry', () => {
     expect(typeof payload.session_id).toBe('string')
   })
 })
+
+describe('PlayerPage keyboard shortcuts', () => {
+  async function renderWithPlaySpy() {
+    vi.mocked(videosApi.getVideo).mockResolvedValue({ ...base, play_mode: 'direct' } as never)
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    renderPlayer()
+    await sessionListening()
+    return play
+  }
+
+  it('toggles playback with space when nothing is focused', async () => {
+    const play = await renderWithPlaySpy()
+    fireEvent.keyDown(document.body, { key: ' ' })
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves space to a focused button', async () => {
+    const play = await renderWithPlaySpy()
+    fireEvent.keyDown(screen.getByRole('button', { name: '收藏' }), { key: ' ' })
+    expect(play).not.toHaveBeenCalled()
+  })
+
+  it('toggles playback once when the player itself handles space', async () => {
+    const play = await renderWithPlaySpy()
+    const player = document.querySelector('[data-preset="video"]')!
+    // "k" is a shortcut only the player has: once it plays, the player's own
+    // key handling is attached.
+    await waitFor(() => {
+      fireEvent.keyDown(player, { key: 'k', code: 'KeyK' })
+      expect(play).toHaveBeenCalled()
+    })
+    play.mockClear()
+
+    fireEvent.keyDown(player, { key: ' ', code: 'Space' })
+    await act(async () => {})
+    expect(play).toHaveBeenCalledTimes(1)
+  })
+})

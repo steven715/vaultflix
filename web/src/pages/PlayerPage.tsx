@@ -11,6 +11,7 @@ import AppShell, { Container } from '../components/AppShell'
 import UpNextList from '../components/UpNextList'
 import RecommendationList from '../components/RecommendationList'
 import NetworkHud from '../components/NetworkHud'
+import PlayerFrame from '../components/PlayerFrame'
 import { ChevronLeft, HeartIcon, HeartFilled, CheckIcon, ShareIcon } from '../components/icons'
 import { usePlaybackStats } from '../hooks/usePlaybackStats'
 import { useStreamSource } from '../hooks/useStreamSource'
@@ -130,9 +131,13 @@ export default function PlayerPage() {
     function onKey(e: KeyboardEvent) {
       const el = videoRef.current
       if (!el) return
+      // Already handled by the player's own shortcuts (focus inside the player).
+      if (e.defaultPrevented) return
       const target = e.target
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return
       if (e.key === ' ') {
+        // Space on a focused button or link activates that control.
+        if (target instanceof Element && target.closest('button, a')) return
         e.preventDefault()
         if (el.paused) el.play()
         else el.pause()
@@ -242,22 +247,22 @@ export default function PlayerPage() {
         <div className="flex flex-col gap-8 lg:flex-row">
           {/* Player + info */}
           <div className="min-w-0 flex-1">
-            <div className="relative overflow-hidden rounded-lg bg-black">
-              <video
-                ref={videoRef}
-                controls
-                preload="metadata"
-                className="aspect-video w-full"
-                onLoadedMetadata={handleLoadedMetadata}
-                onVolumeChange={handleVolumeChange}
-              />
-              {hudVisible && <NetworkHud stats={stats} />}
-              {stream.status === 'preparing' && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/80 text-center text-sm text-muted">
-                  <div className="px-6">首次播放準備中，索引建立後將自動開始…</div>
-                </div>
-              )}
-            </div>
+            <PlayerFrame
+              videoRef={videoRef}
+              preload="metadata"
+              onLoadedMetadata={handleLoadedMetadata}
+              onVolumeChange={handleVolumeChange}
+              overlay={
+                <>
+                  {hudVisible && <NetworkHud stats={stats} />}
+                  {stream.status === 'preparing' && (
+                    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 text-center text-sm text-muted">
+                      <div className="px-6">首次播放準備中，索引建立後將自動開始…</div>
+                    </div>
+                  )}
+                </>
+              }
+            />
 
             <div className="mt-5">
               <div className="flex flex-wrap items-start justify-between gap-3">

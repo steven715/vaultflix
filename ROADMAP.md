@@ -32,11 +32,15 @@
     - 正式對外曝露公網且面對不可信流量（rate limiting / WAF / SSL 才有實質安全價值）
     - 多使用者上線，需 per-user API key 或差異化限流
   - **若動機只是「外網安全存取」**：用 Cloudflare Tunnel / Tailscale + nginx TLS，比引入 Traefik 便宜一個數量級，不碰串流卸載架構
-- [ ] **前端播放器 UX 重設計（離開裸 `<video>` 控制列）** — 換更好的控制列 / 皮膚 / 互動，延續「私人放映室」設計系統。
+- [ ] **前端播放器 UX 重設計** — 延續「私人放映室」設計系統。控制列已改用 Video.js 10（2026-12-25，[ADR-0016](docs/adr/0016-videojs-controls-around-stream-source.md)）：它只畫控制列，播放仍由 Stream Source 負責。
   - **重要性=體驗層**（最低優先）。
-  - **前提認知**：技術上離不開 `<video>` 元素——所有播放器 lib（Vidstack / Plyr / video.js / Shaka）與現用的 hls.js 都是 `<video>`+MSE 的外皮。真正訴求是控制列/皮膚，不是換播放核心。
-  - **決策順序**：先定播放器技術（headless lib 如 Vidstack vs 自刻控制列，屬**工程決策**）→ 再跑設計 pass 做皮膚。**別讓設計驅動技術**。
-  - **硬約束（設計/選型都要保住）**：stream-token 進 URL + 重試上限、play_mode 分流（direct 原生 vs remux / transcode 走 hls.js）、Safari HLS unmount cleanup（commit 53aea35）、HUD/遙測整合。播放器 lib 若自管 source 載入，易與 token 重試/Safari 清理打架。
+  - **硬約束（之後的改動都要保住）**：Stream Token 進 URL + 換新次數上限、Play Mode 分流（direct 原生 vs remux / transcode 走 hls.js）、Safari HLS unmount cleanup（commit 53aea35）、HUD/遙測整合。這些都在 Stream Source 與既有 hooks，不搬進播放器 lib；`PlayerFrame` 不設定 `<video>` 的 `src`。
+  - **剩下**：
+    - [ ] 操作手感：±10 秒按鈕、長按倍速、記住倍速、手機全螢幕轉橫向、全螢幕顯示片名、鎖定畫面控制、快捷鍵秒數統一（需要把 skin 原始碼放進 repo）
+    - [ ] 自動連播：播完倒數後播 Up Next 的下一部（先用隨機）、結尾畫面、「下一部」按鈕、劇院模式
+    - [ ] 皮膚設計 pass：目前只套了強調色、圓角、邊框、字型，表面與文字色仍是 skin 預設
+    - [ ] 進度條預覽圖 — 要動後端，見 #116
+    - [ ] Safari 原生 HLS 路徑在新控制列下未實測
 
 - [ ] **ABR（自適應位元率）** — 依頻寬在多位元率階梯間自動切換，改善外網緩衝體驗。
   - **狀態=延後**：ABR 只解緩衝/頻寬，**不解「不能播」**（那是 codec，已由 Transcode Play Mode 解決）；需多份 rendition 才能切換，建在 Transcode Play Mode 的即時轉碼管線上。

@@ -203,3 +203,14 @@ Import Job、Backfill Job 這類背景作業的進度面板，條件寫成 `view
 ## 新頁面掛成 lazy route
 
 `App.tsx` 裡只有 Login 與 Browse（落地頁）打進入口 bundle，其餘頁面都用 `lazy: page(() => import('./pages/...'))` 掛上路由，Vite 會把它們各自切成 chunk（hls.js 跟著 PlayerPage、admin 頁跟著自己）。新增頁面時照同樣方式掛，不要在 `App.tsx` 頂部 `import`，否則它與它的依賴會回到每個人第一次開啟都要下載的入口 bundle。lazy 只是延後下載，不是存取控制：admin chunk 一樣公開，權限仍由後端 route table 把關（ADR-0013）。
+
+## 播放器控制列（Video.js）：只畫控制列，播放交給 Stream Source
+
+控制列由 `components/PlayerFrame` 以 Video.js 10 繪製（ADR-0016）。`<video>` 的 `src`、錯誤恢復、從 Watch Progress 繼續，仍由 Stream Source 經 ref 接管（[streaming.md](../streaming.md) §3）。
+
+- **`<video>` 的 `src` 一律由 Stream Source 設定。** `PlayerFrame` 的 props 型別只開放它需要的幾個屬性，沒有 `src`；也不改用 Video.js 的 HLS 媒體元件。兩邊同時載入會互相打斷 Stream Token 的換新。
+- **媒體錯誤由 Stream Source 判斷，頁面依 `stream.status` 顯示。** 播放器因此不啟用 Video.js 的 error feature，它的錯誤對話框會在即將成功的 Stream Token 換新途中跳出來。
+- **疊在畫面上的東西放進 skin 裡面**（`PlayerFrame` 的 `overlay`）。放在外面的話全螢幕時看不到。要蓋過控制列的（如「準備中」）用 `z-40` 以上：skin 的中央播放鍵在 `z-30`。
+- **skin 的 className 要帶 `h-auto`。** skin 自帶 `height: 100%`，在桌面版的 flex 欄位裡會被拉高，16:9 就壞了。
+- **語系只註冊 zh-TW**（`createI18n()` 不傳 loader）。預設的 `I18nProvider` 會讓 bundler 輸出全部 50 多個語系 chunk，PWA 會把它們全部 precache。
+- **頁面自己的鍵盤快捷鍵要讓路**：事件已被播放器處理（`e.defaultPrevented`）或焦點在按鈕／連結上時不動作，否則空白鍵會切換兩次。
