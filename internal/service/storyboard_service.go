@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/steven/vaultflix/internal/model"
 )
@@ -61,6 +62,12 @@ func (s *StoryboardService) Build(ctx context.Context, v *model.Video, absPath s
 	if err := s.repo.Upsert(ctx, sb); err != nil {
 		s.media.RemoveStoryboard(ctx, sb)
 		return fmt.Errorf("failed to record storyboard of video %s: %w", v.ID, err)
+	}
+	// A file damaged towards its end gives frames for its beginning only; the
+	// rest of the scrub bar then shows the last one. Leave a trace of which.
+	if covered := sb.FrameCount * sb.IntervalSeconds; covered+sb.IntervalSeconds < v.DurationSeconds {
+		slog.Warn("storyboard stops before the end of the video", "video_id", v.ID,
+			"covered_seconds", covered, "duration_seconds", v.DurationSeconds)
 	}
 	return nil
 }
