@@ -145,6 +145,10 @@ _Avoid_: 精選, 每日推薦, picks, curated picks
 播放頁隨機列出的其他 Video；**不是**推薦，不含任何個人化。
 _Avoid_: 推薦
 
+**Autoplay Next**（自動連播）:
+Video 播完後，倒數結束自動播放 Up Next 的第一部；使用者可以關掉，關掉後只顯示下一部、不倒數。
+_Avoid_: 自動播放（那是「開頁就播」）, 連續播放
+
 ### 串流
 
 **Play Mode**:

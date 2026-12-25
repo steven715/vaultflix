@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { useParams, Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
+import { useParams, Link, useNavigate, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { getVideo, listVideos } from '../api/videos'
 import { saveProgress } from '../api/watchHistory'
 import { addFavorite, removeFavorite } from '../api/favorites'
@@ -15,6 +15,8 @@ import PlayerFrame from '../components/PlayerFrame'
 import { ChevronLeft, HeartIcon, HeartFilled, CheckIcon, ShareIcon } from '../components/icons'
 import { usePlaybackStats } from '../hooks/usePlaybackStats'
 import { useStreamSource } from '../hooks/useStreamSource'
+import { useStoredFlag } from '../hooks/useStoredFlag'
+import { useMatchMedia } from '../hooks/useMatchMedia'
 import { usePlaybackSession } from '../hooks/usePlaybackSession'
 import type { PositionReason, StreamFailure } from '../lib/streamSource'
 import { copyText } from '../lib/clipboard'
@@ -38,9 +40,13 @@ export default function PlayerPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [favorited, setFavorited] = useState(false)
-  const [upNext, setUpNext] = useState<VideoWithTags[]>([])
+  // Kept with the id it was sampled for: after moving on, the previous page's
+  // list stays on screen until the new one arrives, but is not "next" any more.
+  const [upNext, setUpNext] = useState<{ forId: string; items: VideoWithTags[] }>({ forId: '', items: [] })
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([])
   const videoRef = useRef<HTMLVideoElement>(null)
+  const [autoplayNext, setAutoplayNext] = useStoredFlag('vaultflix-autoplay-next', true)
+  const [theater, setTheater] = useStoredFlag('vaultflix-theater', false)
 
   // Playback telemetry: stream inputs feed usePlaybackStats (bitrate-based
   // throughput estimate + TTFB matching), which must be mounted unconditionally
@@ -103,7 +109,7 @@ export default function PlayerPage() {
     listVideos({ page: 1, page_size: 6, sort_by: 'random' })
       .then((res) => {
         if (cancelled) return
-        setUpNext(res.data.filter((v) => v.id !== id).slice(0, 5))
+        setUpNext({ forId: id, items: res.data.filter((v) => v.id !== id).slice(0, 5) })
       })
       .catch((err) => console.warn('failed to load up-next', err))
     return () => {
@@ -140,6 +146,21 @@ export default function PlayerPage() {
     [positionSet, toast],
   )
   const stream = useStreamSource({ mediaRef: videoRef, video, ready: !loading, onPositionSet: handlePositionSet })
+
+  // The next video is the first of this page's Up Next.
+  const nextVideo = upNext.forId === id ? upNext.items[0] : undefined
+  const nextVideoId = nextVideo?.id
+  const playNext = useCallback(() => {
+    // Arriving this way starts playing without another click.
+    if (nextVideoId) navigate(`/videos/${nextVideoId}`, { state: { autoplay: true } })
+  }, [nextVideoId, navigate])
+  // Only on the way forward: the state stays in the history entry, and going
+  // back to it (or reloading) should not start playing by itself.
+  const navigationType = useNavigationType()
+  const arrivedByAutoplay =
+    navigationType === 'PUSH' && (location.state as { autoplay?: boolean } | null)?.autoplay === true
+  // Theater mode gives up the side column, which only wide pages have.
+  const hasSideColumn = useMatchMedia('(min-width: 1024px)')
 
   // Favorite toggle with optimistic UI
   const favoriteInFlightRef = useRef(false)
@@ -205,14 +226,26 @@ export default function PlayerPage() {
           返回片庫
         </button>
 
-        <div className="flex flex-col gap-8 lg:flex-row">
-          {/* Player + info */}
-          <div className="min-w-0 flex-1">
+        {/* One grid in both layouts, so toggling theater mode moves the player
+            without remounting it (a remount would restart playback). */}
+        <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className={`min-w-0 lg:col-start-1 lg:row-start-1 ${theater ? 'lg:col-span-2' : ''}`}>
             <PlayerFrame
               videoRef={videoRef}
               preload="metadata"
+              autoPlay={arrivedByAutoplay}
+              videoId={id}
               title={video.title}
               artworkUrl={video.thumbnail_url || undefined}
+              next={
+                nextVideo && {
+                  title: nextVideo.title,
+                  thumbnailUrl: nextVideo.thumbnail_url || undefined,
+                  autoplayNext,
+                  onPlay: playNext,
+                }
+              }
+              theater={hasSideColumn ? { active: theater, onToggle: () => setTheater(!theater) } : undefined}
               overlay={
                 <>
                   {hudVisible && <NetworkHud stats={stats} />}
@@ -224,77 +257,102 @@ export default function PlayerPage() {
                 </>
               }
             />
+          </div>
 
-            <div className="mt-5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <h1 className="font-display text-2xl font-bold tracking-tight text-cream md:text-[32px]">
-                  {video.title}
-                </h1>
-                <div className="flex shrink-0 items-center gap-2">
-                  <ActionButton
-                    active={favorited}
-                    onClick={handleFavoriteToggle}
-                    icon={favorited ? <HeartFilled className="h-4 w-4" /> : <HeartIcon className="h-4 w-4" />}
-                    label={favorited ? '已收藏' : '收藏'}
-                  />
-                  <ActionButton
-                    onClick={handleMarkWatched}
-                    icon={<CheckIcon className="h-4 w-4" />}
-                    label="標記已看"
-                  />
-                  <ActionButton
-                    onClick={handleShare}
-                    icon={<ShareIcon className="h-4 w-4" />}
-                    label="分享"
-                  />
-                </div>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-cream md:text-[32px]">
+                {video.title}
+              </h1>
+              <div className="flex shrink-0 items-center gap-2">
+                <ActionButton
+                  active={favorited}
+                  onClick={handleFavoriteToggle}
+                  icon={favorited ? <HeartFilled className="h-4 w-4" /> : <HeartIcon className="h-4 w-4" />}
+                  label={favorited ? '已收藏' : '收藏'}
+                />
+                <ActionButton
+                  onClick={handleMarkWatched}
+                  icon={<CheckIcon className="h-4 w-4" />}
+                  label="標記已看"
+                />
+                <ActionButton
+                  onClick={handleShare}
+                  icon={<ShareIcon className="h-4 w-4" />}
+                  label="分享"
+                />
               </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted">
-                <span className="text-accent">{video.resolution}</span>
-                <span className="text-faint">·</span>
-                <span>{formatDuration(video.duration_seconds)}</span>
-                <span className="text-faint">·</span>
-                <span>{formatFileSize(video.file_size_bytes)}</span>
-                <span className="text-faint">·</span>
-                <span>{formatDate(video.created_at)}</span>
-              </div>
-
-              {video.description && (
-                <p className="mt-4 max-w-[760px] text-sm leading-relaxed text-muted">
-                  {video.description}
-                </p>
-              )}
-
-              {video.tags.length > 0 && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {video.tags.map((tag) => (
-                    <span
-                      key={tag.id}
-                      className="rounded-pill bg-surface px-3 py-1 text-xs text-muted"
-                    >
-                      {tag.name}
-                    </span>
-                  ))}
-                </div>
-              )}
             </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-muted">
+              <span className="text-accent">{video.resolution}</span>
+              <span className="text-faint">·</span>
+              <span>{formatDuration(video.duration_seconds)}</span>
+              <span className="text-faint">·</span>
+              <span>{formatFileSize(video.file_size_bytes)}</span>
+              <span className="text-faint">·</span>
+              <span>{formatDate(video.created_at)}</span>
+            </div>
+
+            {video.description && (
+              <p className="mt-4 max-w-[760px] text-sm leading-relaxed text-muted">
+                {video.description}
+              </p>
+            )}
+
+            {video.tags.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {video.tags.map((tag) => (
+                  <span
+                    key={tag.id}
+                    className="rounded-pill bg-surface px-3 py-1 text-xs text-muted"
+                  >
+                    {tag.name}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Recommendations (top) + up next (below) */}
-          <aside className="w-full shrink-0 lg:w-[380px]">
+          <aside
+            className={`min-w-0 max-lg:mt-3 lg:col-start-2 ${theater ? 'lg:row-start-2' : 'lg:row-span-2 lg:row-start-1'}`}
+          >
             {recommendations.length > 0 && (
               <div className="mb-8">
                 <h2 className="mb-3 font-display text-lg font-bold text-cream">今日推薦</h2>
                 <RecommendationList items={recommendations} />
               </div>
             )}
-            <h2 className="mb-3 font-display text-lg font-bold text-cream">接著看</h2>
-            <UpNextList items={upNext} />
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-display text-lg font-bold text-cream">接著看</h2>
+              <AutoplaySwitch on={autoplayNext} onChange={setAutoplayNext} />
+            </div>
+            <UpNextList items={upNext.items} />
           </aside>
         </div>
       </Container>
     </AppShell>
+  )
+}
+
+function AutoplaySwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      className="flex items-center gap-2 text-xs text-muted transition-colors hover:text-cream"
+    >
+      自動連播
+      <span
+        className={`relative h-5 w-9 rounded-pill transition-colors ${on ? 'bg-accent' : 'bg-surface-2'}`}
+      >
+        <span
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-cream transition-[left] ${on ? 'left-[18px]' : 'left-0.5'}`}
+        />
+      </span>
+    </button>
   )
 }
 
