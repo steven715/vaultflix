@@ -227,8 +227,11 @@ export default function PlayerPage() {
         </button>
 
         {/* One grid in both layouts, so toggling theater mode moves the player
-            without remounting it (a remount would restart playback). */}
-        <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px]">
+            without remounting it (a remount would restart playback). Outside
+            theater mode the side column spans both rows and is usually the
+            tallest: the second row takes the height it adds (1fr), or half of
+            it would open up as a blank band under the player. */}
+        <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_1fr]">
           <div className={`min-w-0 lg:col-start-1 lg:row-start-1 ${theater ? 'lg:col-span-2' : ''}`}>
             <PlayerFrame
               videoRef={videoRef}

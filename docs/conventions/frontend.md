@@ -213,6 +213,7 @@ Import Job、Backfill Job 這類背景作業的進度面板，條件寫成 `view
 - **疊在畫面上的東西放進 skin 裡面**（`PlayerFrame` 的 `overlay`）。放在外面的話全螢幕時看不到。要蓋過控制列的（如「準備中」）用 `z-40` 以上：skin 的中央播放鍵在 `z-30`。
 - **不該擋住控制列的疊層**（結尾畫面）放 `z-20` 並加 `data-interactive`：控制列在它上面，播完還能拖回去、離開全螢幕；`data-interactive` 讓 Video.js 不把點在它上面當成點畫面（否則點空白處會重播）。
 - **切換版面時 `<video>` 要留在 React 樹的同一個位置。** 劇院模式用同一個 grid 改欄位跨度，不是換一套 JSX：`PlayerFrame` 一旦重新掛載，Stream Source 會重新載入，播放就從頭來。
+- **跨列的欄位比較高時，多出來的高度要指定給某一列。** 預設版面（非劇院模式）下，播放頁的右欄跨「播放器」與「資訊」兩列；兩列都是 `auto` 時，CSS grid 會把右欄多出來的高度平分給兩列，播放器下面就出現一段空白（右欄越長越大）。所以 grid 的列高是 `auto 1fr`，由資訊那一列吸收。jsdom 沒有版面，這只能在瀏覽器裡量：驗證時右欄要比左欄高（Daily Recommendation 與 Up Next 各 5 部），只有 3 部的假資料看不出來。
 - **Autoplay Next 到達下一部時的「開頁就播」用 router state**：導過去時帶 `state: { autoplay: true }`，頁面把它變成 `<video autoplay>`。不要在載入完成後自己呼叫 `play()`，那會和 Stream Source 的載入、續播搶時機。state 會留在 history entry 裡，所以只在 `useNavigationType() === 'PUSH'` 時生效，上一頁與重整不會自己播。
 - **屬於「這一部」的東西跟著路由的 id 走，不跟著媒體事件走。** 結尾畫面以 `key={videoId}` 掛載：換片後到新影片載入（`emptied`）之間有一段空窗，倒數若還活著會從新頁面再跳一次。同理，Up Next 清單連同它是為哪個 id 抽的一起存，id 不符時不算「下一部」。
 - **Storyboard 是 API 給的資料，不是 WebVTT。** Video detail 的 `storyboard` 由 `lib/storyboard` 的 `storyboardCues` 換算成每格的 sprite 與座標，`components/player/StoryboardTrack` 用 Video.js 的 `useCreateTextTrack({ kind: 'metadata', label: 'thumbnails', cues })` 交給進度條（skin 的 `Slider.Thumbnail` 本來就會讀它）。這條 track 換來源時不會自己消失，所以以 `key={videoId}` 掛載，並且只在 `video.id` 等於路由 id 時才傳 `storyboard`（上一部的資料在下一部載入完成前還留在 state 裡）；`cues` 要用 `useMemo` 保持同一個陣列，否則每次 render 都重建 track。沒有 Storyboard 的 Video 不掛這個元件，進度條只顯示時間。
